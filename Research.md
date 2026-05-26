@@ -1,0 +1,34 @@
+# Research: GALE & TALE
+
+ThrottleKit's distributed guarantees are not folklore — they come from two formal research programs developed alongside the library (target venues SIGMETRICS/POMACS and NSDI). Both are proven and measured, gated under [`research/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research) and `test/`; the pieces that ship into the public API are marked below. Reproduce with `npx vitest run test/gale` and `npx vitest run test/cost`.
+
+## GALE — Globally-Accounted Learned Escrow
+
+The first distributed rate limiter with a hard, tight overshoot bound **independent of fleet size**. Four pillars and a capstone, each machine-checked or measured:
+
+| Pillar | Result | Status |
+|---|---|---|
+| 1 — safety | Window-coupled overshoot `= L`, independent of N | **Shipped** as `lease.windowCoupled`; TLA⁺ + exhaustive BFS twin |
+| 2 — efficiency | Online-EOQ lease sizing, `O(√T)` regret | Measured (avg regret/round 18.6 → 0.40) |
+| 3 — predictions | Learning-augmented sizing; consistency + robustness, safety unconditional | Measured |
+| 4 — fairness | Weighted Fair Escrow (work-conserving multi-tenant fairness) | **Shipped** as `weightedMaxMin` / `weightedFairShare`; 4 theorems machine-checked on 20k instances |
+| Capstone | The rate-limiting **trilemma** `Δ + N·U ≥ (N−1)L`, tight | Proven + machine-checked (N ∈ {2,3,4}) |
+
+The crux insight: **stranded capacity *is* overshoot debt** — both are held-but-unused credits surviving the L2 window boundary, so minimizing them tightens overshoot *and* raises utilization at once. The only real tension is hold-few-credits vs coordination cost, which the trilemma makes precise. Write-ups under [`research/gale/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research/gale).
+
+## TALE — escrow under cost uncertainty
+
+The cost-axis sibling of GALE: **token-budget rate limiting for LLMs**, where a request's cost — its *output* tokens — is unknown at admission and revealed only as it streams. A reserve-then-reconcile escrow in three layers:
+
+| Layer | Result | Status |
+|---|---|---|
+| 1 — streaming meter | Overshoot `≤ g−1` (0 at `g=1`), **independent of `max_tokens`** | Measured (vs reserve-max util collapse 0.77→0) |
+| 2 — learned reservation | Online newsvendor critical-fractile quantile, `O(√T)` regret | Measured (avg pinball regret 8.49 → 2.77) |
+| 3 — predictions-with-safety | Rank predictor + Hedge; safety unconditional | Measured (overshoot 0 under *any* predictor) |
+| Distributed | Multi-gateway TPM = GALE leased budget (token unit) | **Byte-identical** to GALE `simulateWindowCoupled`, ∀ gateways C ∈ {1..32} |
+
+**The unification:** GALE escrows across *placement* (which node spends a shared budget); TALE escrows across *cost* (how much a single request spends). They are the same reserve → meter-actuals → reconcile mechanism — TALE's learned layers are literally GALE's retargeted onto the cost axis, and the multi-gateway form reduces to GALE leasing token-for-token. Write-up under [`research/cost-uncertainty/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research/cost-uncertainty).
+
+## Relationship to the shipped library
+
+You do not need to read any of this to use ThrottleKit. The research exists so that the library's distributed claims are *provable*: `lease.windowCoupled` (GALE Pillar 1) and `weightedFairShare` / `weightedMaxMin` (GALE Pillar 4) are the shipped surface; the rest is validated and waiting behind it. See also [`docs/FORMAL-MODEL.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md).

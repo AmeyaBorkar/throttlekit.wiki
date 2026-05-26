@@ -1,3 +1,40 @@
 # ThrottleKit Wiki
 
-Initializing.
+**Rate limiting for Node and the web — one small core, from a sub-microsecond in-process check to a distributed fleet with a _proven_ overshoot bound.**
+
+ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **storage** is one atomic primitive, and **adapters** are thin glue. That separation lets the *same* configuration run as an allocation-free in-process check or atomically across a cluster — and makes the distributed behaviour something you can verify rather than hope for.
+
+> New here? Start with **[Getting Started](Getting-Started)**, then **[Distributed & provable](Distributed-and-Provable)** for the part most libraries hand-wave.
+
+## What makes it different
+
+- **A formally-verified overshoot bound — independent of fleet size.** The two-tier leasing path is model-checked in TLA⁺/TLC: worst-case global admissions collapse to *exactly* `Limit` under `windowCoupled`, **no matter how many nodes**. See [Distributed & provable](Distributed-and-Provable).
+- **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), and on Postgres — a dual-path conformance suite proves the decisions bit-identical.
+- **A real synchronous API.** `checkSync` is allocation-free at ~320 ns/op — uncommon among JS limiters.
+- **Breadth on one core.** Seven algorithms, three backends, six frameworks + edge, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, fair-share admission.
+- **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
+
+## Guides
+
+| Page | What's in it |
+|---|---|
+| [Getting Started](Getting-Started) | Install, your first limiter, the `Decision` object, `checkSync`, batch checks, deterministic time |
+| [Choosing a strategy](Strategies) | The seven algorithms and when to use each |
+| [Frameworks & the edge](Frameworks-and-the-Edge) | Express, Web `fetch`/edge, Hono, Next.js, Fastify, Koa |
+| [Distributed & provable](Distributed-and-Provable) | Redis, Postgres, two-tier leasing, multi-region, and the formally-verified bound |
+| [Advanced limiting](Advanced-Limiting) | Multi-dimensional limits, adaptive concurrency, leaky-bucket shaping |
+| [Overload, fairness & DDoS](Overload-Fairness-and-DDoS) | Adaptive load-shedding, fair-share & weighted fairness, fixed-memory sketches |
+| [Operations](Operations) | Standards headers, trusted-proxy IP keys, PII-safe HMAC keys, OpenTelemetry, failure modes |
+| [Performance](Performance) | Benchmarks, the honest head-to-head, and where it loses |
+| [Migrating](Migrating) | Drop-in paths from `express-rate-limit` and `rate-limiter-flexible`, plus recipes |
+| [Research: GALE & TALE](Research) | The provable distributed-leasing and LLM token-budget-escrow programs |
+
+## In the repository
+
+- [README](https://github.com/AmeyaBorkar/throttlekit#readme) — the short version of this page.
+- [THROTTLEKIT.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/THROTTLEKIT.md) — full design and architecture.
+- [SCOREBOARD.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/SCOREBOARD.md) — benchmarks, correctness guarantees, feature matrix.
+- [docs/FORMAL-MODEL.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md) — the formally-verified leasing bound.
+- [research/](https://github.com/AmeyaBorkar/throttlekit/tree/main/research) — the GALE and TALE tracks.
+- [examples/](https://github.com/AmeyaBorkar/throttlekit/tree/main/examples) — a runnable file for every feature.
+- [CHANGELOG.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/CHANGELOG.md) — release history.
