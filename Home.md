@@ -1,6 +1,6 @@
 # ThrottleKit Wiki
 
-**Rate limiting for Node and the web — one small core, from a sub-microsecond in-process check to a distributed fleet with a _proven_ overshoot bound.**
+**Rate limiting you can _prove_ — a machine-checked, fleet-size-independent overshoot bound, on one small core, from a ~320 ns in-process check to a global cluster.**
 
 ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **storage** is one atomic primitive, and **adapters** are thin glue. That separation lets the *same* configuration run as an allocation-free in-process check or atomically across a cluster — and makes the distributed behaviour something you can verify rather than hope for.
 
@@ -11,7 +11,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 - **A formally-verified overshoot bound — independent of fleet size.** The two-tier leasing path is model-checked in TLA⁺/TLC: worst-case global admissions collapse to *exactly* `Limit` under `windowCoupled`, **no matter how many nodes**. See [Distributed & provable](Distributed-and-Provable).
 - **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), and on Postgres — a dual-path conformance suite proves the decisions bit-identical.
 - **A real synchronous API.** `checkSync` is allocation-free at ~320 ns/op — uncommon among JS limiters.
-- **Breadth on one core.** Seven algorithms, three backends, six frameworks + edge, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, fair-share admission.
+- **Breadth on one core.** Seven algorithms, three backends, six frameworks + edge, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, and `tokenBudget` cost metering for LLM token budgets.
 - **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
 
 ## Guides

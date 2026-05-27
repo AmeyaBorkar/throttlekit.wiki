@@ -8,11 +8,11 @@ The first distributed rate limiter with a hard, tight overshoot bound **independ
 
 | Pillar | Result | Status |
 |---|---|---|
-| 1 — safety | Window-coupled overshoot `= L`, independent of N | **Shipped** as `lease.windowCoupled`; TLA⁺ + exhaustive BFS twin |
+| 1 — safety | Window-coupled overshoot `= L`, independent of N | **Shipped** as `lease.windowCoupled`; TLA⁺ + exhaustive BFS twin + discrete-event sim (Δ=0 for N→512 under latency/partitions) |
 | 2 — efficiency | Online-EOQ lease sizing, `O(√T)` regret | Measured (avg regret/round 18.6 → 0.40) |
 | 3 — predictions | Learning-augmented sizing; consistency + robustness, safety unconditional | Measured |
 | 4 — fairness | Weighted Fair Escrow (work-conserving multi-tenant fairness) | **Shipped** as `weightedMaxMin` / `weightedFairShare`; 4 theorems machine-checked on 20k instances |
-| Capstone | The rate-limiting **trilemma** `Δ + N·U ≥ (N−1)L`, tight | Proven + machine-checked (N ∈ {2,3,4}) |
+| Capstone | The rate-limiting **trilemma** `Δ + N·U ≥ (N−1)L`, tight, + a `0<C<N` partial-coordination interpolation | Proven + machine-checked (N ∈ {2,3,4}) |
 
 The crux insight: **stranded capacity *is* overshoot debt** — both are held-but-unused credits surviving the L2 window boundary, so minimizing them tightens overshoot *and* raises utilization at once. The only real tension is hold-few-credits vs coordination cost, which the trilemma makes precise. Write-ups under [`research/gale/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research/gale).
 
@@ -22,7 +22,7 @@ The cost-axis sibling of GALE: **token-budget rate limiting for LLMs**, where a 
 
 | Layer | Result | Status |
 |---|---|---|
-| 1 — streaming meter | Overshoot `≤ g−1` (0 at `g=1`), **independent of `max_tokens`** | Measured (vs reserve-max util collapse 0.77→0) |
+| 1 — streaming meter | Overshoot `≤ g−1` (0 at `g=1`), **independent of `max_tokens`** | **Shipped** as `tokenBudget`; measured (vs reserve-max util collapse 0.77→0) |
 | 2 — learned reservation | Online newsvendor critical-fractile quantile, `O(√T)` regret | Measured (avg pinball regret 8.49 → 2.77) |
 | 3 — predictions-with-safety | Rank predictor + Hedge; safety unconditional | Measured (overshoot 0 under *any* predictor) |
 | Distributed | Multi-gateway TPM = GALE leased budget (token unit) | **Byte-identical** to GALE `simulateWindowCoupled`, ∀ gateways C ∈ {1..32} |
@@ -31,4 +31,4 @@ The cost-axis sibling of GALE: **token-budget rate limiting for LLMs**, where a 
 
 ## Relationship to the shipped library
 
-You do not need to read any of this to use ThrottleKit. The research exists so that the library's distributed claims are *provable*: `lease.windowCoupled` (GALE Pillar 1) and `weightedFairShare` / `weightedMaxMin` (GALE Pillar 4) are the shipped surface; the rest is validated and waiting behind it. See also [`docs/FORMAL-MODEL.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md).
+You do not need to read any of this to use ThrottleKit. The research exists so that the library's distributed claims are *provable*: `lease.windowCoupled` (GALE Pillar 1), `weightedFairShare` / `weightedMaxMin` (GALE Pillar 4), and `tokenBudget` (TALE Layer 1) are the shipped surface; the rest is validated and waiting behind it. See also [`docs/FORMAL-MODEL.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md).

@@ -37,6 +37,22 @@ weightedMaxMin([100, 100, 100, 100], [4, 1, 1, 1], 100); // → [57, 15, 14, 14]
 
 `weightedFairShare` is the online streaming limiter (weighted caps, honest online caveats); `weightedMaxMin` is the proven batch allocator (use it to divide, e.g., a `twoTier` node's leased batch among local tenants). Both are the shipped piece of *Weighted Fair Escrow*; its four fairness properties are machine-checked in the [research track](Research). Fully-distributed weighted *leasing* (weighted L2 grants across nodes) remains research.
 
+## Token budgets under post-hoc cost (`tokenBudget`)
+
+When a request's cost is revealed only *as it runs* — the LLM-gateway problem, where you don't know a completion's output-token count until it has streamed — you can't price it at admission. **`tokenBudget`** is a streaming meter for exactly that: debit the actual tokens as they're produced, and worst-case overshoot is bounded by the debit granularity — **exactly 0 per token** — *independent of the per-request cap (`max_tokens`) and of how many streams meter concurrently*.
+
+```ts
+import { tokenBudget } from "throttlekit";
+
+const meter = tokenBudget({ budget: 100_000, windowMs: 60_000 }); // 100k tokens/min
+for await (const tok of completion) {
+  if (!meter.debitSync(1).allowed) break; // budget spent this window — stop generating
+  emit(tok);
+}
+```
+
+It dominates the two production corners at once: reserving `max_tokens` up front never overshoots but sterilizes most of every reservation on a heavy-tailed length distribution, while charging the real cost only at completion is efficient but overshoots by up to `C · max_tokens`. `tokenBudget` gets reserve-max's safety at admit-then-count's utilization, with no dependence on the cap. It is the shipped Layer 1 of **TALE** (see the [research track](Research)); back it with a shared atomic counter — GALE leasing with the token as the unit — for a fleet-wide budget.
+
 ## Surviving a flood
 
 Per-key stores keep one record per active key — which, under a flood of *millions of distinct* keys (every source IP in a volumetric attack), makes that state itself the memory-exhaustion vector. `sketchRateLimit` limits an **unbounded key universe in fixed memory** with a Count-Min Sketch: ~**7.4 KB total**, regardless of how many keys it sees.
