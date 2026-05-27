@@ -66,7 +66,7 @@ this.limiter = rateLimit({ strategy: gcra({ limit: 100, periodMs: 60_000 }), sto
 - **DynamoDB** (`throttlekit/dynamodb`, `DynamoStore`) — a conditional-write CAS on a `version` attribute; `expires_at` is stored in epoch seconds so DynamoDB's native TTL reclaims rows. The structural client mirrors the AWS SDK v3 commands (an ~8-line pass-through adapter).
 - **Deno KV** (`throttlekit/deno`, `DenoKvStore`) — Deno KV's native atomic `versionstamp` CAS with native `expireIn` TTL.
 
-Workers KV is intentionally **not** offered as an exact store: it is eventually consistent with no atomic compare-and-set, so it cannot honor the `Store` contract and would silently over-admit. All four are async-only (`checkSync` throws) and slot into `twoTier` as the L2 exactly like Redis/Postgres.
+**Workers KV** (`throttlekit/cloudflare`, `KVStore`) is offered only as an **explicitly best-effort** store: it is eventually consistent with no atomic compare-and-set, so concurrent checks read-modify-write over each other and edge reads can lag writes — it can **over-admit** under load. It is therefore *not* run through the conformance suite and does not honor the exact `Store` guarantee. Reach for it only for coarse edge protection where occasional over-admission is acceptable; use **Durable Objects** or **D1** when you need the exact bound. The four exact stores are all async-only (`checkSync` throws) and slot into `twoTier` as the L2 exactly like Redis/Postgres.
 
 ## Two-tier — local cache in front of the network
 
