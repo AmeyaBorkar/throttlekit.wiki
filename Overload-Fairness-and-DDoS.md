@@ -53,6 +53,27 @@ for await (const tok of completion) {
 
 It dominates the two production corners at once: reserving `max_tokens` up front never overshoots but sterilizes most of every reservation on a heavy-tailed length distribution, while charging the real cost only at completion is efficient but overshoots by up to `C · max_tokens`. `tokenBudget` gets reserve-max's safety at admit-then-count's utilization, with no dependence on the cap. It is the shipped Layer 1 of **TALE** (see the [research track](Research)); back it with a shared atomic counter — GALE leasing with the token as the unit — for a fleet-wide budget.
 
+## Pacing admission over the budget (`learnedReservation` / `predictiveReservation`)
+
+`tokenBudget` bounds *overshoot* for any reservation, but admission still needs a per-request token **reservation** committed *before* the cost is known — it decides the 429 and paces concurrency. Reserve too much (`= max_tokens`) and you reject admissible traffic and starve concurrency; too little and you over-admit, forcing the meter to abort half-finished streams at the boundary. **`learnedReservation`** learns the cost-optimal reservation online — projected online gradient descent on the asymmetric newsvendor / pinball loss, descending onto the critical-fractile quantile `τ = overrunCost/(holdCost+overrunCost)` with `O(√T)` regret versus the best fixed reservation:
+
+```ts
+import { tokenBudget, learnedReservation } from "throttlekit";
+
+const meter = tokenBudget({ budget: 100_000, windowMs: 60_000 });
+const policy = learnedReservation({ holdCost: 1, overrunCost: 4, maxReservation: 4096 });
+if (policy.reserve() <= meter.remaining()) {  // admit only if the reservation fits the budget
+  let produced = 0;
+  for await (const tok of completion) {
+    if (!meter.debitSync(1).allowed) break;   // budget spent — stop generating
+    produced++; emit(tok);
+  }
+  policy.observe(produced);                   // learn from the realised cost
+}
+```
+
+**`predictiveReservation`** adds a per-request output-length *prediction* (e.g. a learning-to-rank model), blended against the robust learner with a Hedge meta-learner: accurate hints drive cost to the clairvoyant optimum (consistency), adversarial ones fall back to the no-regret quantile (robustness), and **safety is untouched** — the prediction is just a number the meter caps, so no prediction can breach the budget. These are TALE Layers 2–3 (see the [research track](Research)); safety always stays the meter's job — the learner only makes admission efficient.
+
 ## Surviving a flood
 
 Per-key stores keep one record per active key — which, under a flood of *millions of distinct* keys (every source IP in a volumetric attack), makes that state itself the memory-exhaustion vector. `sketchRateLimit` limits an **unbounded key universe in fixed memory** with a Count-Min Sketch: ~**7.4 KB total**, regardless of how many keys it sees.

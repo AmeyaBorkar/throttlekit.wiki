@@ -80,6 +80,20 @@ const limiter = twoTier({
 
 These bounds are proven, not claimed. A [TLA⁺ spec](https://github.com/AmeyaBorkar/throttlekit/blob/main/spec/DistributedLeasing.tla) is **model-checked with TLC** — carryover overshoot is *exactly* `Limit + N·(Batch−1)` (a counterexample shows it's tight, not loose) — and window-coupling tightens it to **exactly `Limit`, independent of N** ([second spec](https://github.com/AmeyaBorkar/throttlekit/blob/main/spec/GaleWindowCoupledLeasing.tla) + a Java-free [exhaustive checker](https://github.com/AmeyaBorkar/throttlekit/blob/main/test/gale/leasing-variants.test.ts) reproducing both in CI). This is the shipped core of **GALE**, the [research track](Research) on provable distributed leasing. Full write-up: [`docs/FORMAL-MODEL.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md).
 
+### Sizing the lease (`leaseSizer`)
+
+The `batch` is a throughput-vs-stranding dial: larger batches mean fewer L2 round trips but more credits checked out of the shared pool that other nodes can't use. The right value tracks a node's demand, which drifts — so rather than hard-code it, **`leaseSizer`** learns it online (AdaGrad on the EOQ coordination-vs-stranding cost, `O(√T)` regret), and **`predictiveLeaseSizer`** folds in a per-window demand prediction with consistency + robustness:
+
+```ts
+import { leaseSizer } from "throttlekit";
+const sizer = leaseSizer({ orderCost: 20, strandPenalty: 1 });
+const batch = sizer.size();      // use as twoTier lease.batch
+// …serve the window…
+sizer.observe(demandThisWindow); // learn for next window
+```
+
+This can never loosen the bound: under `windowCoupled` the overshoot is exactly `Limit` *regardless of batch*, so the batch sets only coordination frequency, not safety. These are GALE Pillars 2–3 (see the [research track](Research)); today they're standalone learners that advise `lease.batch` — wiring them into the lease loop as live in-flight adaptation is a planned follow-up.
+
 ## Multi-region
 
 A global limit across regions is the leased model with the **regions as the leasing nodes** and one shared L2. Each region serves the bulk of its traffic from a local lease — region-local latency, no per-request cross-region hop — and the *same* verified bound caps the **worldwide** overshoot:

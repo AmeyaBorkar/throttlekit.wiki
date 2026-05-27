@@ -11,7 +11,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 - **A formally-verified overshoot bound — independent of fleet size.** The two-tier leasing path is model-checked in TLA⁺/TLC: worst-case global admissions collapse to *exactly* `Limit` under `windowCoupled`, **no matter how many nodes**. See [Distributed & provable](Distributed-and-Provable).
 - **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), and on Postgres — a dual-path conformance suite proves the decisions bit-identical.
 - **A real synchronous API.** `checkSync` is allocation-free at ~320 ns/op — uncommon among JS limiters.
-- **Breadth on one core.** Seven algorithms, three backends, six frameworks + edge, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, and `tokenBudget` cost metering for LLM token budgets.
+- **Breadth on one core.** Seven algorithms, three backends, six frameworks + edge, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, and an LLM cost-control stack — `tokenBudget` metering paired with `learnedReservation` admission pacing.
 - **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
 
 ## Guides
