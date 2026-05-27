@@ -50,6 +50,8 @@ const observed = instrumentLimiter(limiter, meter); // throttlekit.checks / .rem
 instrumentGuard(guard, meter);                       // concurrency.limit / .inflight / .rtt_noload
 ```
 
+The metric names and span-attribute keys are a **stable contract** — exported as `METRIC_NAMES` / `SPAN_ATTRIBUTES`, pinned by a test, and changed only on a major bump. For trace-level visibility, `recordDecisionOnSpan(span, decision, strategy)` stamps `throttlekit.allowed` / `.strategy` / `.limit` / `.remaining` / `.retry_after_ms` onto a span you already have. The full reference (instrument types, units, attributes, the Prometheus `.`→`_` mapping) is in [docs/METRICS.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/METRICS.md).
+
 For zero-config insight without a metrics backend, wrap a limiter with **`withAnalytics`** — it tracks allow/deny counts and the **top-K heavy hitters** (keys driving the most traffic and denials) in bounded memory via **Space-Saving** (Metwally et al. 2005), so your worst offenders surface even under a flood of unique keys:
 
 ```ts
