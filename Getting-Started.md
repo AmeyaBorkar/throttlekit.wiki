@@ -64,6 +64,23 @@ const all = limiter.checkManySync(keys);                         // MemoryStore:
 
 On an async store the checks fire concurrently — and collapse to a single round trip on clients that pipeline same-tick commands (node-redis, or `ioredis` with `enableAutoPipelining`).
 
+## Introspecting without consuming — `peek` & `forecast`
+
+Two non-consuming reads — missing from almost every limiter — for client retry/UX and capacity planning. Neither spends anything, on any backend:
+
+```ts
+const p = await limiter.peek(userId);  // the current Decision (remaining now, resetAt) — spends nothing
+limiter.peekSync(userId);              // synchronous fast path (MemoryStore)
+
+const f = await limiter.forecast(userId, 1);
+// { spendableNow, nextReplenishAt, fullAt }:
+//   spendableNow      — how many cost-1 requests are admissible right now
+//   nextReplenishAt   — epoch-ms when capacity next increases (a window reset, or the next token)
+//   fullAt            — epoch-ms when fully replenished to the ceiling
+```
+
+`peek` returns the same `Decision` shape as `check`, but its `remaining`/`resetAt` describe the **current** state rather than a post-consume projection. Both methods are implemented for every built-in strategy and work in-memory (sync + async) and over a distributed store: on Redis the read is a single round trip that reads the stored state **without** running the consuming Lua, so it can never spend a unit. (They're optional on the `Limiter` interface — present on `rateLimit`, absent where a non-consuming read isn't well-defined.)
+
 ## Deterministic time
 
 Time is injected everywhere — no `Date.now()` hides inside an algorithm — so every limit is reproducible to the millisecond. This is what makes the entire test suite deterministic.
