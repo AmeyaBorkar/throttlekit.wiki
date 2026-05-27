@@ -60,6 +60,22 @@ await limiter.check(clientIp); // use exactly like any limiter
 const a = limiter.analytics(); // { allowed, denied, total, denyRate, topRequested: [...], topDenied: [...] }
 ```
 
+### The analytics tap (raw decision stream)
+
+For full control — your own metrics, structured logs, an audit pipeline — **`tapDecisions`** fires a callback once per completed check with the decision and its latency, then returns the decision unchanged. Dependency-free, and a throwing tap can never break the limiter:
+
+```ts
+import { tapDecisions, rateLimit, gcra } from "throttlekit";
+
+const limiter = tapDecisions(rateLimit({ strategy: gcra({ limit: 100, periodMs: 60_000 }) }), (e) => {
+  // e: { key, cost, decision, strategy, durationMs, kind: "check" | "checkSync" | "checkMany" | "checkManySync" }
+  if (!e.decision.allowed) log.warn({ key: e.key, retryAfterMs: e.decision.retryAfterMs }, "rate limited");
+  myHistogram.observe(e.durationMs);
+});
+```
+
+It's the primitive that `withAnalytics` (built-in counters) and `instrumentLimiter` (OpenTelemetry) build on — reach for it when you want the raw stream. All three wrappers forward `peek`/`forecast`/`close`, so introspection and disposal survive wrapping.
+
 ## Failure modes
 
 The in-process `MemoryStore` never fails. A distributed store can: if Redis is unreachable, `check()` rejects (`StoreUnavailableError`). **You decide what that means** — every adapter takes a `fail` policy and fires `onError` before applying it:
