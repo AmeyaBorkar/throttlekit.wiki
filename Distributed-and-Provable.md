@@ -50,6 +50,24 @@ const d = await limiter.check(userId);
 
 It runs the **same pure JS transform** the in-memory store runs — no Postgres-specific algorithm to keep in sync — inside a transaction serialized per key by a transaction-scoped **advisory lock** (`pg_advisory_xact_lock`, which serializes first-touch keys that `SELECT … FOR UPDATE` cannot). So concurrent checks are atomic (N simultaneous at limit K admit exactly K, proven on a live server) and decisions are bit-identical to the other backends. Pass a `pg.Pool` directly — no adapter. Each check is one transaction; for hot keys, use it as the L2 of `twoTier({ mode: "leased" })`. See [`examples/postgres.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/postgres.ts).
 
+## Serverless & edge backends (Cloudflare, DynamoDB, Deno KV)
+
+Four more exact stores, each built on its platform's native atomic primitive — so decisions stay bit-identical to Redis/Postgres with no lock held, proven by the same conformance suite (including a 200-way concurrent read-modify-write).
+
+**Cloudflare Durable Objects** (`throttlekit/cloudflare`) — a single-threaded actor with transactional storage. Construct it *inside* your Durable Object from `state`; the read-modify-write runs in `blockConcurrencyWhile`, so it is atomic with **no retry loop**:
+
+```ts
+import { DurableObjectStore } from "throttlekit/cloudflare";
+// inside your Durable Object's constructor(state):
+this.limiter = rateLimit({ strategy: gcra({ limit: 100, periodMs: 60_000 }), store: new DurableObjectStore(state) });
+```
+
+- **Cloudflare D1** (`throttlekit/cloudflare`, `D1Store`) — edge SQLite for a plain Worker: optimistic concurrency via a version compare-and-set, plus in-process per-key coalescing so a hot key costs ~1 write instead of a retry storm. `new D1Store({ db: env.DB })`; call `sweep()` from a Cron Trigger to reclaim space.
+- **DynamoDB** (`throttlekit/dynamodb`, `DynamoStore`) — a conditional-write CAS on a `version` attribute; `expires_at` is stored in epoch seconds so DynamoDB's native TTL reclaims rows. The structural client mirrors the AWS SDK v3 commands (an ~8-line pass-through adapter).
+- **Deno KV** (`throttlekit/deno`, `DenoKvStore`) — Deno KV's native atomic `versionstamp` CAS with native `expireIn` TTL.
+
+Workers KV is intentionally **not** offered as an exact store: it is eventually consistent with no atomic compare-and-set, so it cannot honor the `Store` contract and would silently over-admit. All four are async-only (`checkSync` throws) and slot into `twoTier` as the L2 exactly like Redis/Postgres.
+
 ## Two-tier — local cache in front of the network
 
 Front the distributed store (L2) with a local in-process tier (L1) and pick the consistency/throughput trade-off:

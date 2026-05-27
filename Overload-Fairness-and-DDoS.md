@@ -51,7 +51,25 @@ for await (const tok of completion) {
 }
 ```
 
-It dominates the two production corners at once: reserving `max_tokens` up front never overshoots but sterilizes most of every reservation on a heavy-tailed length distribution, while charging the real cost only at completion is efficient but overshoots by up to `C · max_tokens`. `tokenBudget` gets reserve-max's safety at admit-then-count's utilization, with no dependence on the cap. It is the shipped Layer 1 of **TALE** (see the [research track](Research)); back it with a shared atomic counter — GALE leasing with the token as the unit — for a fleet-wide budget.
+It dominates the two production corners at once: reserving `max_tokens` up front never overshoots but sterilizes most of every reservation on a heavy-tailed length distribution, while charging the real cost only at completion is efficient but overshoots by up to `C · max_tokens`. `tokenBudget` gets reserve-max's safety at admit-then-count's utilization, with no dependence on the cap. It is the shipped Layer 1 of **TALE** (see the [research track](Research)).
+
+For a budget shared across a **fleet of gateways**, **`distributedTokenBudget`** runs the same stop-at-boundary debit as an atomic read-modify-write against a `Store` — the `B = 1` GALE window-coupled instantiation with the token as the unit — so the per-token overshoot stays **0 independent of fleet size**:
+
+```ts
+import { distributedTokenBudget } from "throttlekit";
+import { RedisStore } from "throttlekit/redis";
+
+// Construct the SAME budget (same key + store) on every gateway in the fleet.
+const meter = distributedTokenBudget({
+  budget: 1_000_000, windowMs: 60_000, store: new RedisStore({ client }), key: "tpm:acme",
+});
+for await (const tok of completion) {
+  if (!(await meter.debit(1)).allowed) break; // fleet budget spent this window — stop generating
+  emit(tok);
+}
+```
+
+It carries a Lua form for single-round-trip Redis, and works over any `Store` (Postgres, DynamoDB, D1, Deno KV); the multi-gateway reduction is *byte-identical* to GALE's leased budget.
 
 ## Pacing admission over the budget (`learnedReservation` / `predictiveReservation`)
 

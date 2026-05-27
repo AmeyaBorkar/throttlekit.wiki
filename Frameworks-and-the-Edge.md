@@ -1,6 +1,6 @@
 # Frameworks and the edge
 
-Every adapter shares the same options (`strategy`/`limiter`, `store`, `key`, `cost`, `fail`, `emit`, `onLimited`, `handler`, trusted-proxy config) and the same standards headers — only the binding differs, and each is its own subpath.
+Every adapter shares the same options (`strategy`/`limiter`, `store`, `key`, `cost`, `fail`, `emit`, `onLimited`, `handler`, trusted-proxy config) and the same standards headers — only the binding differs, and each is its own subpath. Beyond Express/`fetch`/Hono/Fastify/Koa/Next, ThrottleKit ships **NestJS, SvelteKit, Remix, Elysia, AWS Lambda, tRPC, and gRPC** bindings, plus a transport-agnostic **`createEnforcer()`** for anything else — all dependency-free.
 
 ## Express
 
@@ -79,7 +79,95 @@ export async function middleware(req: NextRequest) {
 
 For Next.js **route handlers**, use `throttlekit/fetch` directly — they're Web `fetch` handlers.
 
+## NestJS
+
+A `CanActivate` guard for `@UseGuards(...)`, keyed on the proxy-correct client IP. Dependency-free — pass `exceptionFactory` to throw a real `HttpException` for an idiomatic `429`:
+
+```ts
+import { HttpException, HttpStatus } from "@nestjs/common";
+import { nestRateLimit } from "throttlekit/nest";
+import { gcra } from "throttlekit";
+
+const RateLimit = nestRateLimit({
+  strategy: gcra({ limit: 100, periodMs: 60_000 }),
+  exceptionFactory: (d) =>
+    new HttpException({ error: "Too Many Requests", retryAfterMs: d.retryAfterMs }, HttpStatus.TOO_MANY_REQUESTS),
+});
+
+// @UseGuards(RateLimit) on a controller or handler
+```
+
+## AWS Lambda / API Gateway
+
+Wrap a proxy handler (REST payload v1 + HTTP API v2). Keyed by the API Gateway-provided `sourceIp` (platform-set, not client-spoofable); it merges the standards headers into the result and returns `429` over the limit:
+
+```ts
+import { lambdaRateLimit } from "throttlekit/lambda";
+import { gcra } from "throttlekit";
+import { RedisStore } from "throttlekit/redis";
+
+export const handler = lambdaRateLimit(myHandler, {
+  strategy: gcra({ limit: 100, periodMs: 60_000 }),
+  store: new RedisStore({ client }), // a shared store — each invocation is a fresh process
+});
+```
+
+## tRPC
+
+A middleware (pass it to `t.middleware`). You supply the key from the app-defined `ctx`; on a denial it throws — `RateLimitExceededError` by default, or a `TRPCError` via `errorFactory`:
+
+```ts
+import { TRPCError } from "@trpc/server";
+import { trpcRateLimit } from "throttlekit/trpc";
+
+const rl = trpcRateLimit<MyCtx>({
+  strategy: gcra({ limit: 100, periodMs: 60_000 }),
+  key: ({ ctx }) => ctx.user?.id ?? ctx.ip,
+  errorFactory: (d) => new TRPCError({ code: "TOO_MANY_REQUESTS", message: `retry in ${d.retryAfterMs}ms` }),
+});
+export const limited = t.procedure.use(t.middleware(rl));
+```
+
+## gRPC
+
+A unary-handler wrapper for `@grpc/grpc-js`. Keyed on the peer by default (override to read an API token from metadata); over the limit it completes the call with `RESOURCE_EXHAUSTED`:
+
+```ts
+import { grpcRateLimit } from "throttlekit/grpc";
+const gate = grpcRateLimit({ strategy: gcra({ limit: 100, periodMs: 60_000 }) });
+server.addService(GreeterService, { sayHello: gate.unary(sayHelloImpl) });
+```
+
+## SvelteKit, Remix, Elysia
+
+```ts
+// SvelteKit — src/hooks.server.ts (keyed on event.getClientAddress())
+import { sveltekitRateLimit } from "throttlekit/sveltekit";
+export const handle = sveltekitRateLimit({ strategy: gcra({ limit: 60, periodMs: 60_000 }) });
+
+// Remix — a loader/action guard; resolves to headers, THROWS a 429 Response over the limit
+import { remixRateLimit } from "throttlekit/remix";
+const rateLimit = remixRateLimit({ strategy: gcra({ limit: 60, periodMs: 60_000 }) });
+export async function loader({ request }) { const headers = await rateLimit(request); return json(data, { headers }); }
+
+// Elysia — an onBeforeHandle hook
+import { elysiaRateLimit } from "throttlekit/elysia";
+new Elysia().onBeforeHandle(elysiaRateLimit({ strategy: gcra({ limit: 30, periodMs: 10_000 }) })).get("/", () => "ok");
+```
+
+## Any transport (`createEnforcer`)
+
+No adapter for your transport? `createEnforcer` is the dependency-free core every binding is built on: it turns a key into a verdict + standards headers with the fail policy folded in, so it never throws on a store outage.
+
+```ts
+import { createEnforcer, gcra } from "throttlekit";
+const { enforce } = createEnforcer({ strategy: gcra({ limit: 30, periodMs: 10_000 }) });
+
+const r = await enforce(keyFromMessage(msg)); // { allowed, outcome: "ok" | "limited" | "error", headers, retryAfterMs }
+if (!r.allowed) drop(msg);                    // queue consumer, job runner, custom protocol, …
+```
+
 ## See also
 
 - [Operations](Operations) — standards headers, trusted-proxy IP keys, PII-safe HMAC keys.
-- [Distributed & provable](Distributed-and-Provable) — back any adapter with Redis or Postgres.
+- [Distributed & provable](Distributed-and-Provable) — back any adapter with Redis, Postgres, Cloudflare, DynamoDB, or Deno KV.

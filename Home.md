@@ -9,9 +9,9 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 ## What makes it different
 
 - **A formally-verified overshoot bound — independent of fleet size.** The two-tier leasing path is model-checked in TLA⁺/TLC: worst-case global admissions collapse to *exactly* `Limit` under `windowCoupled`, **no matter how many nodes**. See [Distributed & provable](Distributed-and-Provable).
-- **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), and on Postgres — a dual-path conformance suite proves the decisions bit-identical.
+- **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), Postgres, **Cloudflare** (Durable Objects / D1), **DynamoDB**, and **Deno KV** — a dual-path conformance suite proves the decisions bit-identical.
 - **A real synchronous API.** `checkSync` is allocation-free at ~320 ns/op — uncommon among JS limiters.
-- **Breadth on one core.** Seven algorithms, three backends, six frameworks + edge, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, and an LLM cost-control stack — `tokenBudget` metering paired with `learnedReservation` admission pacing.
+- **Breadth on one core.** Seven algorithms, **seven backends**, **a dozen framework & transport bindings** (incl. NestJS, AWS Lambda, gRPC, tRPC, SvelteKit, Remix, Elysia + a transport-agnostic `createEnforcer`), multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, and an LLM cost-control stack — `tokenBudget` / `distributedTokenBudget` metering paired with `learnedReservation` admission pacing.
 - **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
 
 ## Guides
@@ -20,8 +20,8 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 |---|---|
 | [Getting Started](Getting-Started) | Install, your first limiter, the `Decision` object, `checkSync`, batch checks, deterministic time |
 | [Choosing a strategy](Strategies) | The seven algorithms and when to use each |
-| [Frameworks & the edge](Frameworks-and-the-Edge) | Express, Web `fetch`/edge, Hono, Next.js, Fastify, Koa |
-| [Distributed & provable](Distributed-and-Provable) | Redis, Postgres, two-tier leasing, multi-region, and the formally-verified bound |
+| [Frameworks & the edge](Frameworks-and-the-Edge) | Express, `fetch`/edge, Hono, Next, Fastify, Koa, NestJS, SvelteKit, Remix, Elysia, AWS Lambda, tRPC, gRPC, and `createEnforcer` for custom transports |
+| [Distributed & provable](Distributed-and-Provable) | Redis, Postgres, Cloudflare, DynamoDB, Deno KV, two-tier leasing, multi-region, and the formally-verified bound |
 | [Advanced limiting](Advanced-Limiting) | Multi-dimensional limits, adaptive concurrency, leaky-bucket shaping |
 | [Overload, fairness & DDoS](Overload-Fairness-and-DDoS) | Adaptive load-shedding, fair-share & weighted fairness, fixed-memory sketches |
 | [Operations](Operations) | Standards headers, trusted-proxy IP keys, PII-safe HMAC keys, OpenTelemetry, failure modes |
