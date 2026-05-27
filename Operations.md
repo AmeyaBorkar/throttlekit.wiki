@@ -79,3 +79,19 @@ expressRateLimit({
 ```
 
 Two extra hedges: **`twoTier` leased** keeps serving from the local lease while L2 is briefly unreachable, and the Redis path is a single atomic round trip (no read-then-write window to interrupt). Both fail modes are tested on every adapter.
+
+### What happens when each store goes down
+
+`apply` rejects on an outage (never silently allows/denies); your `fail` policy decides the rest. **No store ever writes partially** — every RMW is atomic (Lua / advisory-lock txn / compare-and-set / single-threaded DO) — so an outage mid-operation can't corrupt state.
+
+| Store | `apply()` on outage | State after the outage | Recovery |
+|---|---|---|---|
+| `MemoryStore` | never rejects (in-process) | **lost** on process restart (RAM only) | starts empty — one window of over-admission, then exact |
+| `RedisStore` | rejects (client error; OCC fallback → `StoreUnavailableError`) | **preserved** across reconnect; lost only if Redis is flushed/non-persistent | reconnect → resume; 1 atomic `EVALSHA`, no partial write |
+| `PostgresStore` | rejects (pg error) | **preserved** (durable table, survives a PG restart) | reconnect → resume; advisory-lock txn is atomic |
+| `DynamoStore` / `D1Store` / `DenoKvStore` | rejects (`StoreUnavailableError` after CAS retries) | **preserved** in the backing store | resume; compare-and-set ⇒ no partial write; native TTL reclaims |
+| `DurableObjectStore` | RMW runs inside the DO (no network hop, no retry loop) | **preserved** in DO storage | relocation carries storage; nothing to recover |
+
+`twoTier` during an **L2** outage: **`strict`** and **`cached-deny`** fail every (allow) request to the `fail` policy; **`leased`** keeps serving from each key's remaining local credits and only falls back to the policy once they're exhausted *and* L2 is still unreachable — the outage hedge. Worst-case over-admission stays within the proven leasing bound (`= Limit` under `windowCoupled`).
+
+The full matrix — including what "lost" costs in over-admission and how to choose the policy — is in [docs/FAILURE-MODES.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FAILURE-MODES.md).
