@@ -88,14 +88,46 @@ import { HttpException, HttpStatus } from "@nestjs/common";
 import { nestRateLimit } from "throttlekit/nest";
 import { gcra } from "throttlekit";
 
-const RateLimit = nestRateLimit({
+const RateLimitGuard = nestRateLimit({
   strategy: gcra({ limit: 100, periodMs: 60_000 }),
   exceptionFactory: (d) =>
     new HttpException({ error: "Too Many Requests", retryAfterMs: d.retryAfterMs }, HttpStatus.TOO_MANY_REQUESTS),
 });
 
-// @UseGuards(RateLimit) on a controller or handler
+// @UseGuards(RateLimitGuard) on a controller or handler
 ```
+
+### The `@RateLimit` decorator (the ergonomic form)
+
+Prefer per-route config like `@nestjs/throttler`? Register **one** guard globally and annotate routes with `@RateLimit({ limit, period })`. Still dependency-free — it reads the ambient `reflect-metadata` NestJS already loads (no `@nestjs/common` import):
+
+```ts
+// app.module.ts — register the guard once
+import { APP_GUARD } from "@nestjs/core";
+import { createRateLimitGuard } from "throttlekit/nest";
+import { RedisStore } from "throttlekit/redis";
+
+@Module({
+  providers: [
+    { provide: APP_GUARD, useValue: createRateLimitGuard({ store: new RedisStore({ client }) }) },
+  ],
+})
+export class AppModule {}
+
+// any controller — annotate a handler (or the whole class)
+import { RateLimit } from "throttlekit/nest";
+
+@Controller("posts")
+export class PostsController {
+  @RateLimit({ limit: 100, period: "1m" })  // period: "30s" | "1m" | "1h" | "1d" | ms
+  @Post() create() { /* ... */ }
+
+  @RateLimit({ strategy: quota({ limit: 1_000_000, resetCadence: "calendar-month" }) })
+  @Post("bulk") bulk() { /* a monthly quota on one route */ }
+}
+```
+
+Routes without `@RateLimit` pass through (set `defaults` on the guard to limit them too). One limiter is built and cached per distinct config, all sharing the guard's `store`. A handler-level `@RateLimit` overrides a class-level one.
 
 ## AWS Lambda / API Gateway
 
