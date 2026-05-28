@@ -117,10 +117,56 @@ opt-in.
 | Coordinator | When to use | Status |
 |---|---|---|
 | `TestCoordinator` (in-memory) | Tests + examples; deterministic | Shipped 0.8.3 |
-| `RedisCoordinator` (single global Redis) | Production default; documented SPOF | Shipped 0.8.3 |
-| `PostgresCoordinator` | When you already run Postgres (no separate Redis) | 0.8.x follow-up |
-| Raft-via-etcd | HA-without-SPOF (the SPOF mitigation) | 1.0.x follow-up |
+| `RedisCoordinator` (single global Redis) | Production default; lowest latency; documented SPOF | Shipped 0.8.3 |
+| `PostgresCoordinator` (single Postgres primary) | When you already run Postgres; faster failover via Patroni | **Shipped 0.8.4** |
+| Raft-via-etcd | HA-without-SPOF (the SPOF mitigation) | Future |
 | CRDT / gossip | Multi-leader with bounded staleness | Research follow-up |
+
+Both `RedisCoordinator` and `PostgresCoordinator` implement the identical
+`GlobalCoordinator` interface — same window-coupling guarantee (Δ = 0),
+same K-independent bound. They are drop-in interchangeable; the choice
+is operational, not semantic.
+
+| Axis | `RedisCoordinator` | `PostgresCoordinator` |
+|---|---|---|
+| Latency per lease | ~0.5–1 ms (Lua EVALSHA) | ~1–3 ms (transactional SQL) |
+| Throughput cap | 100K+ leases/sec | 5K–20K leases/sec |
+| HA story | Sentinel / Cluster | Synchronous replication + Patroni / pg_auto_failover |
+| Durability | Configurable (RDB / AOF) | WAL + sync replication (byte-durable) |
+
+### `PostgresCoordinator` quick start
+
+```ts
+import { Pool } from "pg";
+import { fixedWindow } from "throttlekit";
+import { federate, PostgresCoordinator } from "throttlekit/federation";
+
+const pool = new Pool({ connectionString: process.env.GLOBAL_COORDINATOR_PG_URL });
+
+const coordinator = new PostgresCoordinator({
+  pool,
+  windowMs: 60_000,
+  budgetPerWindow: 1000,
+});
+
+const limiter = federate({
+  strategy: fixedWindow({ limit: 1000, windowMs: 60_000 }),
+  coordinator,
+  region: "us-east",
+  batch: 16,
+});
+
+// Same Limiter surface as RedisCoordinator-backed federation.
+const decision = await limiter.check("global:checkout");
+
+// On shutdown:
+coordinator.close(); // stops the background GC timer
+await pool.end();
+```
+
+The Postgres-backed coordinator creates its own table (`tk_fed_state`)
+on first use — no migration tool required. Schema details in
+[research/postgres-coordinator/DESIGN.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/research/postgres-coordinator/DESIGN.md).
 
 The `GlobalCoordinator` interface is small (3 methods); rolling a custom
 backend is a couple of dozen lines of Lua / SQL / equivalent.
