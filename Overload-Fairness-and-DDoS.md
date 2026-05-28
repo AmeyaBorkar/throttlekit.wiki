@@ -27,15 +27,29 @@ const fair = fairShare({ limit: 1000, windowMs: 60_000 });
 const d = fair.checkSync(tenantId); // d.limit is this tenant's current fair cap
 ```
 
-**`weightedFairShare` / `weightedMaxMin`** — weighted fairness (*Weighted Fair Escrow*). Give tenants priority weights and the budget splits in proportion; `weightedMaxMin` is the exact, **work-conserving** weighted max-min split (an idle tenant's share flows to the backlogged ones; every backlogged tenant gets at least its weighted floor):
+**`weightedFairShare` / `weightedMaxMin` / `weightedFairEscrow`** — the three weighted-fairness primitives. Pick by use case:
+
+| Primitive | Single-process | Distributed (multi-process) | Work-conserving | Weight-honoring |
+|---|:--:|:--:|:--:|:--:|
+| `weightedFairShare` | ✓ | — | ✗ (FCFS surplus) | ✓ (approximate) |
+| `weightedMaxMin` (pure batch) | ✓ | — | ✓ (exact) | ✓ (exact) |
+| **`weightedFairEscrow`** | ✓ | **✓ (Store-backed)** | ✓ (water-filled) | ✓ (exact) |
 
 ```ts
-import { weightedFairShare, weightedMaxMin } from "throttlekit";
-const fair = weightedFairShare({ limit: 1000, windowMs: 60_000, weightOf: (t) => t === "pro" ? 4 : 1 });
-weightedMaxMin([100, 100, 100, 100], [4, 1, 1, 1], 100); // → [57, 15, 14, 14]: weighted, sums to the budget
+import { weightedFairShare, weightedMaxMin, weightedFairEscrow } from "throttlekit";
+
+// Single-process, equal-share approximation — surplus is FCFS, not weight-redistributed.
+const lite = weightedFairShare({ limit: 1000, windowMs: 60_000, weightOf: (t) => t === "pro" ? 4 : 1 });
+
+// Pure batch allocator (no streaming, no clock, no store) — exact integer water-filling.
+weightedMaxMin([100, 100, 100, 100], [4, 1, 1, 1], 100); // → [57, 15, 14, 14]
+
+// Work-conserving streaming WFE — surplus from idle tenants flows by weight; multi-process via l2.
+const escrow = weightedFairEscrow({ limit: 1000, windowMs: 60_000, weightOf: (t) => t === "pro" ? 4 : 1 });
+const d = await escrow.check("pro:alice", 5);
 ```
 
-`weightedFairShare` is the online streaming limiter (weighted caps, honest online caveats); `weightedMaxMin` is the proven batch allocator (use it to divide, e.g., a `twoTier` node's leased batch among local tenants). Both are the shipped piece of *Weighted Fair Escrow*; its four fairness properties are machine-checked in the [research track](Research). Fully-distributed weighted *leasing* (weighted L2 grants across nodes) remains research.
+`weightedFairEscrow` is the [**Pillar 4 production graduation**](Pillar-4-Weighted-Fair-Escrow) — the four fairness theorems (T1 safety, T2 sharing-incentive, T3 work-conservation, T4 bounded unfairness) are proven via property tests at `numRuns: 200` plus the pure batch algebra at 20 000 random trials. Multi-process backing is opt-in via an `l2: Store` parameter that re-uses the existing `fixedWindow` strategy for atomic per-process leases — zero new wire surface.
 
 ## Token budgets under post-hoc cost (`tokenBudget`)
 

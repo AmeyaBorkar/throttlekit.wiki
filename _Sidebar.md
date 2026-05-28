@@ -6,6 +6,7 @@
 - [Distributed & provable](Distributed-and-Provable)
 - [Federation](Federation)
 - [Unified admission](Unified-Admission)
+- [Pillar 4 — Weighted Fair Escrow](Pillar-4-Weighted-Fair-Escrow)
 - [Advanced limiting](Advanced-Limiting)
 - [Overload, fairness & DDoS](Overload-Fairness-and-DDoS)
 - [Operations](Operations)

@@ -24,6 +24,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 | [Distributed & provable](Distributed-and-Provable) | Redis, Postgres, Cloudflare, DynamoDB, Deno KV, two-tier leasing, multi-region, and the formally-verified bound |
 | [Federation](Federation) | One global limit across regional clusters; proven `Δ = 0` independent of region count K (0.8.3) |
 | [Unified admission](Unified-Admission) | One Decision across rate + concurrency + cost (LLM-gateway shape); algebra-proven, sequential or Lua-fused (0.9.0) |
+| [Pillar 4 — Weighted Fair Escrow](Pillar-4-Weighted-Fair-Escrow) | Weighted-fair, work-conserving budget split across tenants; multi-process L2-backed (0.9.1) |
 | [Advanced limiting](Advanced-Limiting) | Multi-dimensional limits, adaptive concurrency, leaky-bucket shaping |
 | [Overload, fairness & DDoS](Overload-Fairness-and-DDoS) | Adaptive load-shedding, fair-share & weighted fairness, fixed-memory sketches |
 | [Operations](Operations) | Standards headers, trusted-proxy IP keys, PII-safe HMAC keys, OpenTelemetry, failure modes |
