@@ -1,6 +1,6 @@
 # ThrottleKit Wiki
 
-**Rate limiting you can _prove_ — a machine-checked, fleet-size-independent overshoot bound, on one small core, from a ~320 ns in-process check to a global cluster.**
+**Rate limiting you can _prove_ — a machine-checked, fleet-size-independent overshoot bound, on one small core, from a ~186 ns in-process check to a global cluster.**
 
 ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **storage** is one atomic primitive, and **adapters** are thin glue. That separation lets the *same* configuration run as an allocation-free in-process check or atomically across a cluster — and makes the distributed behaviour something you can verify rather than hope for.
 
@@ -10,8 +10,8 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 
 - **A formally-verified overshoot bound — independent of fleet size.** The two-tier leasing path is model-checked in TLA⁺/TLC: worst-case global admissions collapse to *exactly* `Limit` under `windowCoupled`, **no matter how many nodes**. See [Distributed & provable](Distributed-and-Provable).
 - **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), Postgres, **Cloudflare** (Durable Objects / D1), **DynamoDB**, and **Deno KV** — a dual-path conformance suite proves the decisions bit-identical.
-- **A real synchronous API.** `checkSync` is allocation-free at ~320 ns/op — uncommon among JS limiters.
-- **Breadth on one core.** Seven algorithms, **seven backends**, **a dozen framework & transport bindings** (incl. NestJS, AWS Lambda, gRPC, tRPC, SvelteKit, Remix, Elysia + a transport-agnostic `createEnforcer`), multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, and an LLM cost-control stack — `tokenBudget` / `distributedTokenBudget` metering paired with `learnedReservation` admission pacing.
+- **A real synchronous API.** `checkSync` is allocation-free at ~186 ns/op — uncommon among JS limiters.
+- **Breadth on one core.** **Seven** rate-limit algorithms plus first-class billing `quota` (calendar-month/-week/-day, fixed, rolling — leap-correct), **seven exact backends** + a best-effort Workers KV, **a dozen+ framework & transport bindings** (incl. NestJS — with the new `@RateLimit` decorator — AWS Lambda, gRPC, tRPC, SvelteKit, Remix, Elysia + a transport-agnostic `createEnforcer`), non-consuming `peek` / `forecast` introspection, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, an LLM cost-control stack (`tokenBudget` / `distributedTokenBudget` + `learnedReservation`), a `.throttlekit.yaml` rate-limit-as-code config, and a `throttlekit` CLI (`benchmark` / `doctor` / `replay`).
 - **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
 
 ## Guides
