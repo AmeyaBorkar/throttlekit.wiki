@@ -106,11 +106,16 @@ Summary:
 | Region partitioned from coordinator | Region serves existing escrow until empty, then denies (fail-closed default) | **0** |
 | Coordinator crash + recovery within a window | Region serves existing escrow; on recovery, leases resume against the preserved budget | **0** |
 | Coordinator unavailable across a window boundary | All regions deny during outage; on recovery, fresh window's budget acquired normally | **0** |
+| Coordinator outage with `onCoordinatorOutage: "regional-only"` (0.8.5; requires `regionalEscrow`) | Engine continues serving from the L2 balance until depletion; re-probes via `coordinator.isHealthy()` every `coordinatorHealthCheckMs` (default 5 s); resumes on recovery | ≤ L2 balance |
+| Multi-process within a region sharing a `regionalEscrow` (0.8.5) | M engines share one L2; in-flight per-region escrow bounded by `perKeyBudget`, not `M × batch` | **0** |
+| Regional Redis (L2) outage, coordinator reachable (0.8.5) | Engine falls through to direct L3 leasing (matches 0.8.4 behavior); multi-process atomicity lost for the outage duration | **0** |
 
 For soft-traffic operators who prefer availability, `onCoordinatorOutage:
-"regional-only"` (TK-906+) falls back to per-region limits during outage —
-Δ degrades to the regional limit, not the federation limit; documented
-opt-in.
+"regional-only"` (shipped 0.8.5; requires a `regionalEscrow`) keeps
+serving from the L2 balance during outage — Δ degrades to ≤ the L2
+balance at outage onset, not 0; documented opt-in. See the
+[multi-process regional escrow section](#multi-process-regional-escrow-085)
+below.
 
 ## Coordinator backends
 
@@ -170,6 +175,82 @@ on first use — no migration tool required. Schema details in
 
 The `GlobalCoordinator` interface is small (3 methods); rolling a custom
 backend is a couple of dozen lines of Lua / SQL / equivalent.
+
+## Multi-process regional escrow (0.8.5)
+
+When you run **multiple processes in the same region** (e.g., M=4 Node
+workers behind a load balancer), the default federation engine has each
+process hold its own in-process escrow — so in-flight per-region escrow
+is `M × batch`. For most workloads this is fine (the federation bound
+`Δ = 0` still holds at the global coordinator), but two scenarios benefit
+from a tighter regional sub-bound:
+
+1. **Tight regional sub-bounds** (rare; some billing/quota stories want
+   per-region admissions ≤ `perKeyBudget` not `M × batch`).
+2. **The `regional-only` outage mode** — without an L2 to serve from
+   during a coordinator outage, the mode collapses to fail-closed.
+
+The fix is a **regional escrow** — an L2 layer between in-process L1 and
+the cross-region L3 coordinator, typically backed by a regional Redis
+cluster shared by all M processes:
+
+```ts
+import { createClient } from "redis";
+import { fixedWindow } from "throttlekit";
+import {
+  federate,
+  RedisCoordinator,
+  RedisRegionalEscrow,
+} from "throttlekit/federation";
+import { fromNodeRedis } from "throttlekit/redis";
+
+const l2 = createClient({ url: process.env.REGIONAL_REDIS_URL });
+const l3 = createClient({ url: process.env.GLOBAL_COORDINATOR_REDIS_URL });
+await l2.connect();
+await l3.connect();
+
+const coordinator = new RedisCoordinator({
+  client: fromNodeRedis(l3),
+  windowMs: 60_000,
+  budgetPerWindow: 1000,
+});
+
+const regionalEscrow = new RedisRegionalEscrow({
+  client: fromNodeRedis(l2),
+  windowMs: 60_000,
+  region: "us-east",
+});
+
+const limiter = federate({
+  strategy: fixedWindow({ limit: 1000, windowMs: 60_000 }),
+  coordinator,
+  regionalEscrow,
+  region: "us-east",
+  batch: 16,
+  onCoordinatorOutage: "regional-only", // optional; default is "fail-closed"
+});
+```
+
+The `RegionalEscrow` interface mirrors `GlobalCoordinator` one layer
+down (`lease` / `refill` / `release` / optional `isHealthy`); the
+default `RedisRegionalEscrow` uses three atomic Lua scripts, same
+pattern as `RedisCoordinator`. `TestRegionalEscrow` is the
+deterministic in-memory mirror for tests + examples.
+
+**`regional-only` outage mode**: when set, on a coordinator outage the
+engine continues serving from the L2 balance until depletion. It
+re-probes `coordinator.isHealthy()` every `coordinatorHealthCheckMs`
+(default 5 s, clock-driven not timer-driven); on recovery, normal lease
++ reconcile resumes. The federation bound (Δ = 0) degrades to the
+regional sub-bound (≤ L2 balance at outage onset) during the outage and
+is re-enforced from the recovery point onward.
+
+Backward compatible: `federate({ ... })` without `regionalEscrow` uses
+the legacy 0.8.4 in-process-only path verbatim. See
+[`examples/federation-regional-escrow.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/federation-regional-escrow.ts)
+for a runnable demo, and
+[`research/regional-escrow/DESIGN.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/research/regional-escrow/DESIGN.md)
+for the full design.
 
 ## SPOF caveat
 
