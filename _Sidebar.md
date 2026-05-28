@@ -5,6 +5,7 @@
 - [Frameworks & the edge](Frameworks-and-the-Edge)
 - [Distributed & provable](Distributed-and-Provable)
 - [Federation](Federation)
+- [Unified admission](Unified-Admission)
 - [Advanced limiting](Advanced-Limiting)
 - [Overload, fairness & DDoS](Overload-Fairness-and-DDoS)
 - [Operations](Operations)
