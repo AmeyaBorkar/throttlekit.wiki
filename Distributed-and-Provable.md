@@ -123,6 +123,24 @@ global admitted per window  ≤  Limit + regions × (batch − 1)   (carryover)
 
 So 4 regions leasing `batch: 50` against a global `limit: 10_000` admit at most `10_196` worldwide under carryover (< 2% overshoot for ~1 cross-region hop per 50 requests) — or **exactly `10_000` with `windowCoupled`, no matter how many regions**. There's no separate multi-region engine to trust — it's `twoTier` leased at a shared store. See [`examples/multi-region.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/multi-region.ts).
 
+### Cross-cluster federation — when regions span clusters
+
+`twoTier(leased, windowCoupled)` above gives the K-independent bound when all processes share **one** regional store. When your processes span **multiple Redis clusters** (one per region) and you want **one global limit** pooled across them, use **[`federate(...)`](Federation)**:
+
+```ts
+import { fixedWindow, federate, RedisCoordinator } from "throttlekit";
+
+const coordinator = new RedisCoordinator({ client, windowMs: 60_000, budgetPerWindow: 1000 });
+const limiter = federate({
+  strategy: fixedWindow({ limit: 1000, windowMs: 60_000 }),
+  coordinator,
+  region: "us-east",
+  batch: 16,
+});
+```
+
+Same K-independent bound (`admitted ≤ Limit`, proven in `spec/GaleFederatedLeasing.tla`), full pooling under skew (the hot region can draw the entire budget), and fail-closed across every outage shape. Full design + eval in **[Federation](Federation)**; the contribution vs static partition: federation admits 3× as many requests at max skew.
+
 ## When the backend goes down
 
 The in-process `MemoryStore` never fails. A distributed store can — see [Operations → Failure modes](Operations) for the `fail: "open" | "closed"` policy, plus the two extra hedges (`twoTier` leased keeps serving from the local lease during a brief L2 outage; the Redis path is a single atomic round trip with no read-then-write window to interrupt).
