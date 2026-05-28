@@ -116,9 +116,9 @@ opt-in.
 
 | Coordinator | When to use | Status |
 |---|---|---|
-| `TestCoordinator` (in-memory) | Tests + examples; deterministic | Shipped 0.9.0 |
-| `RedisCoordinator` (single global Redis) | Production default; documented SPOF | Shipped 0.9.0 |
-| `PostgresCoordinator` | When you already run Postgres (no separate Redis) | 0.9.x follow-up |
+| `TestCoordinator` (in-memory) | Tests + examples; deterministic | Shipped 0.8.3 |
+| `RedisCoordinator` (single global Redis) | Production default; documented SPOF | Shipped 0.8.3 |
+| `PostgresCoordinator` | When you already run Postgres (no separate Redis) | 0.8.x follow-up |
 | Raft-via-etcd | HA-without-SPOF (the SPOF mitigation) | 1.0.x follow-up |
 | CRDT / gossip | Multi-leader with bounded staleness | Research follow-up |
 
@@ -134,12 +134,12 @@ federation until the Redis returns. The mitigations:
 
 - **Sentinel / Cluster** under your Redis client — the Lua scripts work
   unchanged.
-- **`PostgresCoordinator`** (0.9.x) — replaces the SPOF with Postgres
-  failover semantics (synchronous replication, automatic primary
-  promotion).
+- **`PostgresCoordinator`** (0.8.x follow-up) — replaces the SPOF with
+  Postgres failover semantics (synchronous replication, automatic
+  primary promotion).
 - **Raft-via-etcd** (1.0.x) — true HA-without-SPOF.
 
-For 0.9.0 the SPOF is documented; users in regulated environments should
+For 0.8.3 the SPOF is documented; users in regulated environments should
 opt for Sentinel or wait for `PostgresCoordinator`.
 
 ## Design + proof — read more

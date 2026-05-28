@@ -22,7 +22,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 | [Choosing a strategy](Strategies) | The seven algorithms and when to use each |
 | [Frameworks & the edge](Frameworks-and-the-Edge) | Express, `fetch`/edge, Hono, Next, Fastify, Koa, NestJS, SvelteKit, Remix, Elysia, AWS Lambda, tRPC, gRPC, and `createEnforcer` for custom transports |
 | [Distributed & provable](Distributed-and-Provable) | Redis, Postgres, Cloudflare, DynamoDB, Deno KV, two-tier leasing, multi-region, and the formally-verified bound |
-| [Federation](Federation) | One global limit across regional clusters; proven `Δ = 0` independent of region count K (0.9.0) |
+| [Federation](Federation) | One global limit across regional clusters; proven `Δ = 0` independent of region count K (0.8.3) |
 | [Advanced limiting](Advanced-Limiting) | Multi-dimensional limits, adaptive concurrency, leaky-bucket shaping |
 | [Overload, fairness & DDoS](Overload-Fairness-and-DDoS) | Adaptive load-shedding, fair-share & weighted fairness, fixed-memory sketches |
 | [Operations](Operations) | Standards headers, trusted-proxy IP keys, PII-safe HMAC keys, OpenTelemetry, failure modes |
