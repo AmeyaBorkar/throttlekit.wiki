@@ -194,7 +194,7 @@ across the live nodes, and returns this node's `{ share, lGlobal, nodes }`.
 |---|---|---|
 | `TestConcurrencyCoordinator` (in-memory) | Tests + examples; deterministic, no timers, no I/O (expiry compared against an injected clock) | Shipped 0.10.0 |
 | `RedisConcurrencyCoordinator` (shared Redis) | Production default; one Lua script does heartbeat-aggregate-split atomically | Shipped 0.10.0 |
-| `PostgresConcurrencyCoordinator` | When you already run Postgres | **Deferred** (follows the Redis one, as federation's Postgres coordinator followed its Redis one) |
+| `PostgresConcurrencyCoordinator` | When you already run Postgres | **Shipped 0.11.2** — an advisory-lock transaction running the shared `heartbeat-core`; dual-path `Test ≡ Postgres` |
 
 ```ts
 import { RedisConcurrencyCoordinator } from "throttlekit";
@@ -222,12 +222,20 @@ larger pre-join one). It is **deterministic** (no RNG, `O(N log N)`) and needs n
 separate clawback path — the cap *is* the clawback. The fleet converges to the
 exact equal split (`Σ shares = L_global`) within ≈ N heartbeats.
 
-**The cost: an idle node still holds `≈ L/N`.** Under skew the busy nodes are
-capped below what the idle nodes are leaving on the table. This is a
-**utilization** limitation, not a safety one — the cap never overshoots.
-Demand-proportional allocation (the carried `inflight` field in the report is
-reserved for exactly this) is a planned refinement; today, over-provision the
-fleet or accept the skew penalty.
+**The cost: an idle node still holds `≈ L/N`** (under the default `allocation:
+"equal-split"`). Under skew the busy nodes are capped below what the idle nodes are
+leaving on the table — a **utilization** limitation, not a safety one (the cap never
+overshoots).
+
+**Shipped in 0.11.2 (opt-in): `allocation: "demand-proportional"`.** A *satisfied* node
+(`inflight < share`) drains to a 1-slot probe, and the cap re-grants the released budget to
+*hungry* nodes (`inflight ≥ share`) — **+25–50pp utilization under skew**, **0 regression**
+when balanced, **starvation-free** when `L_global ≥ N`. It's a *target-only* change: the
+occupancy cap is untouched, so both safety bounds (`Σ shares ≤ L_global`, synchronous
+`Σ inflight ≤ L_global`) hold for it exactly as for equal-split — re-verified exhaustively in
+the BFS twin and bit-identically across the JS ↔ Redis-Lua / Postgres dual paths. Set it on
+**every** coordinator on the key (all must agree, like `aggregate`); the default stays
+`"equal-split"`.
 
 ## Membership changes
 
