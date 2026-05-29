@@ -209,19 +209,50 @@ duals can *under-perform* marginal-AND — the textbook fluid-LP failure
 under non-stationarity (Talluri–van Ryzin 1998). Real aggregator traffic
 sits in moderate ρ where joint-LP wins by +39–40%, but if your arrivals
 are strongly autocorrelated, **re-measure ε on your own trace** and keep
-the default. The duals are static (no runtime adaptation in 0.11.1);
-online sample-then-price (Devanur–Hayes) is documented future work.
+the default.
+
+### Online dual refinement — `jointLp.adaptive` (opt-in, 0.11.3)
+
+If you can't pin the prior confidently, let the policy **learn** the bid prices online
+(Devanur–Hayes sample-then-price). Requires the `workload` form:
+
+```ts
+const admit = unifiedAdmission({
+  cost,
+  policy: "joint-lp",
+  jointLp: {
+    workload,                        // the construction PRIOR (+ per-arrival budgets)
+    adaptive: { sampleWindow: 500 }, // observe 500 requests, then re-price
+  },
+});
+```
+
+It prices the first `sampleWindow` requests with the prior while observing the live
+`(cost, value)` mixture, then re-solves the fluid LP and **adopts the learned duals only
+if they beat the prior on the observed sample**, else keeps the prior — then freezes. So:
+
+- a **misspecified** prior is *rescued* (a prior whose duals reject everything is escaped —
+  ~100% → ~20–30% regret in the gate);
+- a **correct** prior is *kept* (noise can't dislodge it; the naïve "always re-price" variant
+  instead hurts a correct prior, **9.9–21.1%** vs static's **0.7–1.2%** — that design was
+  rejected by the gate).
+
+**Honest scope:** the guarantee is non-inferiority *on the observed sample*, not over the
+full horizon — under autocorrelated arrivals the window can be unrepresentative and an
+adopted dual can be slightly worse on the full stream (the ρ=+1 foil's cousin; bounded,
++~0.8pp measured). Prefer a larger `sampleWindow` on bursty traffic; the prior is always the
+floor. With a `concurrency` axis the window counts the concurrency-passed population.
 
 ## Deferred / future work
 
 | Item | Where | Status |
 |---|---|---|
 | `policy: "joint-lp"` runtime | bid-price filter on `unifiedAdmission` | **✅ shipped 0.11.1** (ε = 25.33%) |
-| Online primal-dual (Devanur–Hayes sample-then-price) | non-stationary adaptation of the duals | future (`jointLp.adaptive`) |
+| Online primal-dual (Devanur–Hayes sample-then-price) | `jointLp.adaptive` — guarded warm-up on `unifiedAdmission` | **✅ shipped 0.11.3** (guarded self-validating; D-JLP-13/14) |
 | 3-axis joint LP (rate + cost + concurrency shadow price) | concurrency is instantaneous, not windowed — doesn't fit the fluid relaxation cleanly | research |
 | `Decision.bindingAxis` field | breaking change to Decision shape — use the OTel attr + `lastDecisions()` / `policyDenied` instead | 1.0 candidate |
 
-See `research/bigger-bets/joint-lp-admission/DESIGN.md` (D-JLP-1..12) for
+See `research/bigger-bets/joint-lp-admission/DESIGN.md` (D-JLP-1..14) for
 the policy design, `research/bigger-bets/unified/DESIGN.md` for the
 composition algebra, and `research/bigger-bets/PLAN.md` for the roadmap.
 
