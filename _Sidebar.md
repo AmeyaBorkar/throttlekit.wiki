@@ -8,6 +8,7 @@
 - [Unified admission](Unified-Admission)
 - [Pillar 4 — Weighted Fair Escrow](Pillar-4-Weighted-Fair-Escrow)
 - [Middleware integration](Middleware-Integration)
+- [Distributed adaptive concurrency](Distributed-Adaptive-Concurrency)
 - [Advanced limiting](Advanced-Limiting)
 - [Overload, fairness & DDoS](Overload-Fairness-and-DDoS)
 - [Operations](Operations)
