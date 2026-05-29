@@ -40,6 +40,36 @@ latency is the price, which is why it is opt-in (the occupancy cap above is the
 default; enable handoff only once every node is upgraded). Machine-checked hard +
 tight by `spec/GaleHeartbeatHandoff.tla` (TLC, 250,624 states) and the async BFS twin.
 
+**Eager handoff removes the ramp-latency price (D-DAC-20, 0.11.0).** That ~1–2
+heartbeat ramp is an artifact of batching the budget transfer onto the periodic
+heartbeat tick. Set `eagerHandoff: true` on the **guard** and it fires off-cycle
+beats the instant local state shows the allocation is stale — when it is capped
+*below its fair share* (budget is coming), when an incumbent *drains below its
+lowered share* (budget is freed), or when it *applied a lowered grant* (to confirm
+it promptly). The ramp collapses toward the physical floor (drain + one round-trip)
+with **no loosening of the bound** — off-cycle beats are just heartbeats at a
+different time, which the safety proof already covers. Off-cycle beats are debounced
+(`minHeartbeatMs`), so steady state adds zero beats. It is guard-side only (no
+coordinator/wire change) and needs a scheduler with `setTimer` (the default has
+one). The **pitch-perfect** config is `{ acknowledgedHandoff: true, eagerHandoff:
+true }` — a hard `Σ inflight ≤ L_global` *and* a near-floor ramp, the two properties
+the toggle alone made you choose between.
+
+**Self-fencing closes the partition overshoot (D-DAC-21, 0.11.0, default ON under
+`fail-closed`).** A crashed or network-partitioned node can't heartbeat, but a
+partition *hangs* rather than throwing, so in earlier versions the node kept admitting
+against its last-known share while the coordinator reassigned its budget to peers —
+`Σ inflight` over the backend exceeded `L_global` for the whole partition. Self-fencing
+enforces the lease on the node's **own clock**: it stops admitting at
+`lastSuccessfulBeatExpiresAt − fenceSafetyMargin`, strictly before the coordinator's
+reclaim, and an `onFenced` hook lets you abort in-flight (e.g. an `AbortController`) so
+the occupancy drains. A healthy node never fences (`stats().fenced` shows the state).
+This rests on the **standard lease assumption — bounded node↔coordinator clock skew ≤
+`fenceSafetyMargin`** (the same assumption Chubby and Kubernetes leader-election make;
+keep nodes NTP-synced and the default margin covers it). `local-only` opts out by
+design (it serves through an outage). The unbounded-skew + uncooperative-backend case
+is provably impossible to bound (FLP/CAP) — a theorem, not a setting.
+
 ## The fan-out overshoot problem
 
 A single backend has true capacity `C` (time-varying, unknown). `N` gateway
@@ -226,9 +256,10 @@ low-latency case this makes `Σ inflight ≤ L_global` hold throughout the rebal
 bounded, self-draining residual remains — a guard admits against its *cached* grant
 while a reduction is still in flight, and the cap reserves a peer's *last-reported*
 in-flight. A hard *instantaneous* bound is available via the opt-in **acknowledged
-handoff** (`acknowledgedHandoff: true`, D-DAC-19; see above) at the cost of ramp
-latency. With the default cap the honest contract is unchanged: **bounded and
-converges**, never a runaway.
+handoff** (`acknowledgedHandoff: true`, D-DAC-19; see above), and **eager handoff**
+(`eagerHandoff: true`, D-DAC-20) removes its ramp-latency cost — together a hard bound
+at near-floor ramp. With the default cap the honest contract is unchanged: **bounded
+and converges**, never a runaway.
 
 A node **leaving** (or `L_global` dropping) is the dual — shrink-drain: an
 over-allocated node admits **nothing new** and drains as in-flight requests
@@ -249,6 +280,15 @@ not a hard invariant — a liveness/convergence property, not a safety violation
 **not** drop a node from the fleet — only two consecutive misses do. A node
 that crashes is reclaimed within `leaseTtlMs`, and survivors' shares grow on
 their next heartbeat.
+
+The `fail-closed` row above covers a heartbeat that *throws*. A **partition**,
+though, usually makes the beat *hang* — and a hanging node would otherwise keep
+admitting against its stale share while the coordinator reassigns its budget. So
+under `fail-closed`, **self-fencing** (`selfFence`, default ON — D-DAC-21) makes the
+node stop admitting on its *own clock* at `expiresAt − fenceSafetyMargin`, before the
+coordinator's reclaim, and `onFenced` lets you abort in-flight. It assumes node↔
+coordinator clock skew ≤ `fenceSafetyMargin` (keep nodes NTP-synced). A healthy node
+never fences; `local-only` opts out (it serves through outages by design).
 
 **Cold start:** the first heartbeat is scheduled on the next tick (not after a
 full `heartbeatMs`) to minimize the startup stall. Before the first grant lands,
