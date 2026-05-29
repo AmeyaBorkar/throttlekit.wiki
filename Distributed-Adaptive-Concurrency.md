@@ -22,10 +22,23 @@ so in steady state `Σ_n inflight[n] ≤ L_global`. The coordinator also reserve
 peer's **`max(share, inflight)`** (0.10.0, D-DAC-18), so a joiner is never granted
 capacity an incumbent is still occupying — eliminating the *rebalance* in-flight
 overshoot in the synchronous / low-latency case (the joiner ramps only as fast as
-incumbents drain). It is **not** a hard *instantaneous* bound across the async fleet:
-grant-reply and heartbeat-reporting lag leave a bounded (~1.5–2×), self-draining
-residual — in-flight requests are non-revocable — that converges back under budget,
-never by *new* over-authorization (see [Membership changes](#membership-changes)).
+incumbents drain). By default it is **not** a hard *instantaneous* bound across the
+async fleet: grant-reply and heartbeat-reporting lag leave a bounded (~1.5–2×),
+self-draining residual — in-flight requests are non-revocable — that converges back
+under budget, never by *new* over-authorization (see
+[Membership changes](#membership-changes)).
+
+**Opt-in hard bound (acknowledged handoff, D-DAC-19).** Set `acknowledgedHandoff:
+true` on the coordinator and `Σ_n inflight[n] ≤ L_global` becomes a **hard
+instantaneous** invariant of the async fleet. The coordinator then reserves each
+peer's max *un-acknowledged* grant (the largest share it issued that the peer hasn't
+confirmed superseding — the guard echoes the grant **generation** it enforces,
+atomically with its in-flight) unioned with that reported in-flight, so freed budget
+is handed to a joiner only after the incumbent confirms it lowered **and** drained.
+The overshoot becomes a **ramp delay** (≈1–2 heartbeats), not a violation — that
+latency is the price, which is why it is opt-in (the occupancy cap above is the
+default; enable handoff only once every node is upgraded). Machine-checked hard +
+tight by `spec/GaleHeartbeatHandoff.tla` (TLC, 250,624 states) and the async BFS twin.
 
 ## The fan-out overshoot problem
 
@@ -212,8 +225,10 @@ low-latency case this makes `Σ inflight ≤ L_global` hold throughout the rebal
 (model-checked as `InflightCap` in the spec + BFS twin). Across the async fleet a
 bounded, self-draining residual remains — a guard admits against its *cached* grant
 while a reduction is still in flight, and the cap reserves a peer's *last-reported*
-in-flight; a hard *instantaneous* bound would need acknowledged handoff (not done).
-The honest contract is unchanged: **bounded and converges**, never a runaway.
+in-flight. A hard *instantaneous* bound is available via the opt-in **acknowledged
+handoff** (`acknowledgedHandoff: true`, D-DAC-19; see above) at the cost of ramp
+latency. With the default cap the honest contract is unchanged: **bounded and
+converges**, never a runaway.
 
 A node **leaving** (or `L_global` dropping) is the dual — shrink-drain: an
 over-allocated node admits **nothing new** and drains as in-flight requests
