@@ -139,43 +139,91 @@ Idempotency: a second `release()` call is a no-op. A denied admit's
 `release` is a no-op (no slot was held — any transient acquire upstream
 of the binding axis was released as part of the short-circuit).
 
-## Joint-LP — the research question (TK-1007)
+## Joint-LP policy — bid-price admission (opt-in, 0.11.1)
 
-Does a joint primal-dual policy with **bid prices** beat the AND of
-marginal optima under correlated workloads? The literature
-(Devanur-Hayes 2009 / Talluri-van Ryzin 1998 / Buchbinder-Jain-Naor
-2007) gives a `1 − 1/e` competitive ratio for bid-price policies under
-random-permutation arrivals. The empirical question for 0.9.0 was:
-**how big is the gap?**
+Marginal-AND admits when each axis independently has room. When the
+**cost** axis binds and request types differ in value-per-cost-unit,
+that greedily burns budget on whatever arrives first — including
+cheap-to-pass, low-value, cost-heavy requests that starve the
+high-value requests arriving later. The fix from revenue management is a
+**bid-price filter**: admit iff the request's value clears the shadow
+price of the budget it consumes,
 
-`research/bigger-bets/unified/THEORY.md` runs the toy simulation:
+```
+admit  ⟺  value ≥ p_R + p_C · cost
+```
+
+where `(p_R, p_C)` are the dual variables of the workload's *fluid LP*.
+The literature (Talluri–van Ryzin 1998; Devanur–Hayes 2009;
+Buchbinder–Jain–Naor 2007) shows static bid prices are asymptotically
+fluid-optimal under (approximate) stationarity. `research/bigger-bets/unified/THEORY.md`
+(TK-1007) calibrated the gap on an LLM-gateway workload:
 
 | ρ (autocorrelation) | regret(marginal-AND) | regret(joint-LP) | ε |
 |---|---|---|---|
 | −1.0 (alternation) | 40.00% | 0.00% | **+40.00%** |
 | 0.0 (independent) | 40.50% | 1.01% | **+39.49%** |
-| +1.0 (one type forever) | 32.50% | 65.00% | **−32.50%** |
+| +1.0 (one type forever) | 32.50% | 65.00% | **−32.50%** (the foil) |
 | **mean** | 38.90% | 13.57% | **+25.33%** |
 
-Mean ε = 25.33% across the ρ sweep — well above the 5% threshold
-(DR-19). **Verdict: SHIP** the joint-LP runtime as an opt-in `policy:
-"joint-lp"` flag in **0.10.1**. The ρ = +1 negative result (well-known
-fluid-LP failure under non-stationarity) is documented in THEORY.md
-§4; production workloads sit in moderate-ρ regimes where joint-LP
-wins consistently.
+Mean ε = 25.33% ≫ the 5% ship gate (DR-19) → **shipped as opt-in
+`policy: "joint-lp"` in 0.11.1**.
 
-## What's NOT in 0.9.0 (deferred work)
+### API
 
-| Item | Where | Target |
+```ts
+// Supply a workload model — the library solves the fluid LP once at construction:
+const admit = unifiedAdmission({
+  cost: rateLimit({ strategy: tokenBudget({ budget: 50_000, windowMs: 60_000 }) }),
+  policy: "joint-lp",
+  jointLp: {
+    workload: {
+      types: [
+        { cost: 100,    value: 1,  weight: 0.5 },  // small completion
+        { cost: 10_000, value: 50, weight: 0.5 },  // large completion
+      ],
+      rateBudget: 1_000,
+      costBudget: 50_000,
+    },
+  },
+});
+
+// …or supply precomputed bid prices directly (e.g. solved offline):
+//   jointLp: { duals: { rate: 0, cost: 0.01 } }
+
+const { decision, release, policyDenied } = admit.admitSync({ cost: 10_000, value: 50 });
+// policyDenied === true ⇒ the bid-price filter bound (every axis had room).
+```
+
+`solveFluidLp(...)` is also exported standalone (returns `{ duals, admitFractions, objective }`).
+Per-call `value` defaults to `1`. The policy is **strictly more selective** than
+marginal-AND — it only ever *removes* admits, so it cannot breach any limit — and
+runs identically over the sequential and `lua-fused` backends. Default `"marginal"`
+is byte-for-byte unchanged. Requires a `cost` axis.
+
+### Honest caveat — do not enable blindly
+
+The ρ = +1 column is **negative**: under a highly autocorrelated,
+near-*absorbing* workload (long runs of one type), the static fluid-LP
+duals can *under-perform* marginal-AND — the textbook fluid-LP failure
+under non-stationarity (Talluri–van Ryzin 1998). Real aggregator traffic
+sits in moderate ρ where joint-LP wins by +39–40%, but if your arrivals
+are strongly autocorrelated, **re-measure ε on your own trace** and keep
+the default. The duals are static (no runtime adaptation in 0.11.1);
+online sample-then-price (Devanur–Hayes) is documented future work.
+
+## Deferred / future work
+
+| Item | Where | Status |
 |---|---|---|
-| `policy: "joint-lp"` runtime | conditional on TK-1007 (resolved: SHIP per ε = 25.33%) | 0.10.1 |
-| Distributed adaptive concurrency | federation + adaptive composition | 0.10.0 |
-| Federated unified admission | composes for free with `federate(...)` — no new surface | as needed |
-| Online primal-dual (Devanur-Hayes 2009 update rule) | for non-stationary workloads | 0.10.2 candidate |
-| `Decision.bindingAxis` field | breaking change to Decision shape — use the OTel attr + `lastDecisions()` instead | 1.0 candidate |
+| `policy: "joint-lp"` runtime | bid-price filter on `unifiedAdmission` | **✅ shipped 0.11.1** (ε = 25.33%) |
+| Online primal-dual (Devanur–Hayes sample-then-price) | non-stationary adaptation of the duals | future (`jointLp.adaptive`) |
+| 3-axis joint LP (rate + cost + concurrency shadow price) | concurrency is instantaneous, not windowed — doesn't fit the fluid relaxation cleanly | research |
+| `Decision.bindingAxis` field | breaking change to Decision shape — use the OTel attr + `lastDecisions()` / `policyDenied` instead | 1.0 candidate |
 
-See `research/bigger-bets/unified/DESIGN.md` for the full design lock
-and `research/bigger-bets/PLAN.md` §4 for the roadmap.
+See `research/bigger-bets/joint-lp-admission/DESIGN.md` (D-JLP-1..12) for
+the policy design, `research/bigger-bets/unified/DESIGN.md` for the
+composition algebra, and `research/bigger-bets/PLAN.md` for the roadmap.
 
 ## Recipes
 
