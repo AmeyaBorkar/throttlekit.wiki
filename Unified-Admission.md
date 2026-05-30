@@ -243,16 +243,59 @@ adopted dual can be slightly worse on the full stream (the ρ=+1 foil's cousin; 
 +~0.8pp measured). Prefer a larger `sampleWindow` on bursty traffic; the prior is always the
 floor. With a `concurrency` axis the window counts the concurrency-passed population.
 
+### Concurrency shadow price — the 3-axis filter (opt-in, 0.11.3)
+
+The 2-axis filter prices two *flow* budgets (rate, cost). A third axis — **concurrency** —
+is a *stock* (a held slot), which looks like it doesn't fit the same fluid relaxation. It
+does, via **Little's law**: an occupancy cap `L` over a window `T` is a concurrency-seconds
+budget `K = L·T`, and each admit consumes its **hold time** `h`. The bid test gains a term:
+
+```
+admit iff  value ≥ p_R + p_C·cost + p_K·hold
+```
+
+This rejects a **hold-time hog** — a request that is cheap and valuable *per token* but holds
+a worker slot for a long time — that the 2-axis filter is structurally blind to (two requests
+identical on cost+value but 10× apart in hold time look the same to it). The gate
+(`three-axis-gate.ts`) measures regret **53% → 2% (ε≈51pp)** when concurrency binds and the hog
+is indistinguishable on (rate, cost).
+
+```ts
+const admit = unifiedAdmission({
+  concurrency,                                 // the real occupancy limiter
+  cost,
+  policy: "joint-lp",
+  jointLp: {
+    workload: {
+      types: [
+        { cost: 100, value: 10, weight: 1800, hold: 15 },   // short — frees its slot fast
+        { cost: 100, value: 10, weight: 200, hold: 200 },    // long  — a concurrency hog
+      ],
+      rateBudget: 2000, costBudget: 1e9,
+      concBudget: 20_000,                       // K = L·T  (e.g. L=10 slots × T=2000)
+    },
+  },
+});
+// pass the request's expected service time per call:
+admit.admitSync({ cost: 100, value: 10, hold: 200 }); // policyDenied — the hog is priced out
+```
+
+Honest scope: it earns its keep only when concurrency BINDS and the hog is **strictly dominated**
+(a bid-price threshold can't ration a *marginal* hog — the same limit as the ρ=+1 foil); when
+concurrency is ample `p_K = 0` and it's a no-op. A missing / non-finite / negative per-request
+`hold` is **fail-open** (no concurrency term — never a wrongful reject, and a hog can't dodge the
+price by reporting a negative hold). Not combinable with `jointLp.adaptive` yet.
+
 ## Deferred / future work
 
 | Item | Where | Status |
 |---|---|---|
 | `policy: "joint-lp"` runtime | bid-price filter on `unifiedAdmission` | **✅ shipped 0.11.1** (ε = 25.33%) |
 | Online primal-dual (Devanur–Hayes sample-then-price) | `jointLp.adaptive` — guarded warm-up on `unifiedAdmission` | **✅ shipped 0.11.3** (guarded self-validating; D-JLP-13/14) |
-| 3-axis joint LP (rate + cost + concurrency shadow price) | concurrency is instantaneous, not windowed — doesn't fit the fluid relaxation cleanly | research |
+| 3-axis joint LP (rate + cost + concurrency shadow price) | `value ≥ p_R + p_C·cost + p_K·hold` via Little's law (`concBudget` + per-request `hold`) | **✅ shipped 0.11.3** (D-JLP-15/16) |
 | `Decision.bindingAxis` field | breaking change to Decision shape — use the OTel attr + `lastDecisions()` / `policyDenied` instead | 1.0 candidate |
 
-See `research/bigger-bets/joint-lp-admission/DESIGN.md` (D-JLP-1..14) for
+See `research/bigger-bets/joint-lp-admission/DESIGN.md` (D-JLP-1..16) for
 the policy design, `research/bigger-bets/unified/DESIGN.md` for the
 composition algebra, and `research/bigger-bets/PLAN.md` for the roadmap.
 
