@@ -110,7 +110,19 @@ const batch = sizer.size();      // use as twoTier lease.batch
 sizer.observe(demandThisWindow); // learn for next window
 ```
 
-This can never loosen the bound: under `windowCoupled` the overshoot is exactly `Limit` *regardless of batch*, so the batch sets only coordination frequency, not safety. These are GALE Pillars 2–3 (see the [research track](Research)); today they're standalone learners that advise `lease.batch` — wiring them into the lease loop as live in-flight adaptation is a planned follow-up.
+This can never loosen the bound: under `windowCoupled` the overshoot is exactly `Limit` *regardless of batch*, so the batch sets only coordination frequency, not safety. These are GALE Pillars 2–3 (see the [research track](Research)).
+
+**Pillar 2 is wired into the lease loop.** Rather than drive the sizer by hand, pass `lease.adaptive` and `twoTier` sizes each key's batch online for you — feeding the per-key learner the demand that key served each window and leasing at the size it reads back:
+
+```ts
+const limiter = twoTier({
+  strategy: fixedWindow({ limit: 10_000, windowMs: 60_000 }),
+  l2, mode: "leased",
+  lease: { windowCoupled: true, adaptive: { orderCost: 20, strandPenalty: 1 } },
+});
+```
+
+The manual snippet above is still how you drive `predictiveLeaseSizer` (Pillar 3), which exploits a per-window demand prediction the in-loop wiring can't supply. Walkthrough: [`examples/adaptive-lease-sizing.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/adaptive-lease-sizing.ts).
 
 ## Multi-region
 
