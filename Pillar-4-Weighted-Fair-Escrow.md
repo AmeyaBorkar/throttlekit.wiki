@@ -84,12 +84,13 @@ trials (`test/gale/fair-escrow.test.ts`).
   AND strategy-proof. WFE takes the first two and concedes the third.
   A tenant *can* over-declare demand to claim surplus; window-coupling
   bounds the gain to one window.
-- **Not hierarchical** at 0.9.1. Flat tenant set, single weight per
-  tenant. Nested weights (teams-within-orgs) are deliberately deferred —
-  the recursive WFE composition needs its own fairness theorem.
-- **Not federated** at 0.9.1. Cross-region pooling composes via
-  `l2: federated` once a federation+WFE cross-fairness theorem is
-  available; tracked as 0.10.x work.
+- **Flat tenant set** in the base limiter. A single `weightedFairEscrow`
+  has one weight per tenant. The *recursive* WFE composition — an
+  internal node weighted by the sum of its children — is **shipped** as
+  [Federated Weighted Fair Escrow](#federated-weighted-fair-escrow-cross-region)
+  for the region→tenant hierarchy (the GPS-decomposition special case).
+  Arbitrary nested weights (teams-within-orgs) reuse the same two-level
+  machinery and are the documented next step (DR-P4-8).
 
 ## Multi-process backing (the L2 path)
 
@@ -127,6 +128,117 @@ scaled DRR slack: `Σₚ Q⁽ᵖ⁾ · (1/wᵢ + 1/wⱼ)`). For an LLM gateway w
 `L = 200 000` TPM and 4 process replicas, `quantum = 500` gives ~400
 RTTs per minute per process and a sub-millisecond cross-process T4 in
 the common case.
+
+## Federated Weighted Fair Escrow (cross-region)
+
+A single `weightedFairEscrow` splits ONE budget `L` across tenants in one
+process. **Federated WFE** (`federatedWeightedFairEscrow` +
+`regionFairPool`, shipped — TK-1404) composes that primitive
+across **regions** so that a tenant's **global** total — summed over
+every region it is active in — is the weighted-max-min allocation a
+single, flat, global WFE over `L` would produce. The regions are
+plumbing, not a fairness boundary: a tenant is neither helped nor hurt by
+*which* region it lives in.
+
+### Why it isn't just "run WFE per region"
+
+Hierarchical max-min fairness is, in general, **not** flat max-min
+fairness. Running WFE per region over a budget shared by a plain
+first-come-first-served counter gives *in-region* weighted fairness but
+*cross-region* FCFS pooling — a heavily-weighted region that arrives late
+is starved by a lightly-weighted one (HLS isolation, Saeed et al. 2021).
+Flat global fairness emerges only under the **Parekh–Gallager GPS
+decomposition**: an internal node weighted by the **sum of its children's
+weights** reproduces the flat allocation. Federated WFE realises that as
+**two composed WFEs**:
+
+1. **Cross-region WFE** — `regionFairPool`, a weighted-fair *reservation*
+   layer whose "tenants" are regions. Region `r`'s weight is its
+   **dynamic active aggregate** tenant weight `W_r = Σ w_{t,r}`; the pool
+   reserves region `r` at least `⌊W_r/ΣW · L⌋` (a busy region cannot
+   steal it) and lets it borrow idle regions' surplus. A plain counter
+   cannot reserve — exactly why cross-region weights need this layer.
+2. **In-region WFE** — `federatedWeightedFairEscrow`, the same per-tenant
+   `gᵢ = ⌊wᵢ·L_r/W_r⌋` arithmetic from above, splitting each region's
+   pool-granted budget `L_r` among its tenants by weight.
+
+### API
+
+```ts
+import { regionFairPool, federatedWeightedFairEscrow } from "throttlekit/twotier";
+
+// ONE shared cross-region pool per global budget L.
+const pool = regionFairPool({ limit: 30_000, windowMs: 60_000 });
+
+const TIERS = { enterprise: 4, pro: 2, free: 1 };
+const weightOf = (t: string) => TIERS[t.split(":")[0]] ?? 1;
+
+// One limiter per region; they ALL share the same pool.
+const usEast = federatedWeightedFairEscrow({ region: "us-east", pool, weightOf });
+const euWest = federatedWeightedFairEscrow({ region: "eu-west", pool, weightOf });
+
+const d = usEast.checkSync("enterprise:alpha", 1_500); // sync — the in-process pool is synchronous
+// `.check(...)` is the Promise form; `.reset(tenant?)`, `.stats()` mirror the base limiter.
+```
+
+Each region's `weightOf` returns the tenant's weight **as seen in that
+region** (see the split rule below). `regionFairPool` owns `limit`,
+`windowMs`, and the `clock`; every region drawing from one global budget
+**must share one pool instance**.
+
+### The demand-proportional weight split (region-spanning tenants)
+
+A tenant active in **one** region returns its full global weight `w_t`. A
+tenant active in **several** regions must have its weight **split**
+demand-proportionally:
+
+```text
+w_{t,r} = w_t · d_{t,r} / d_t        (so Σ_r w_{t,r} = w_t)
+```
+
+Returning the full `w_t` in *every* region **double-counts** the tenant —
+it claims a full-weight floor in each region and is over-served ≈k× (k =
+the number of regions it spans). The split keeps its **global** weight at
+exactly `w_t`, so its global share matches the flat ideal.
+
+### What it guarantees
+
+| Theorem | Statement |
+|---|---|
+| **T-FED-1 safety** | The pool grants `Σ_r L_r ≤ L` and in-region WFE serves `Σ used ≤ L_r`, so **`Σ admitted ≤ L` globally**, independent of region count (`Δ = 0`, inherited from Pillar 1). |
+| **T-FED-2 fluid exactness** | Under the three conditions (region weight = `ΣW_r`, in-region WFE, demand-proportional split), each tenant's **global** total equals the flat global weighted-max-min ideal **exactly in the fluid limit**. |
+| **T-FED-3 bounded discrete error** | With discrete granting, `\|a_t − a*_t\| ≤ span(t)·(2·q_R+1)` — a two-level DRR residual (`q_R` = region-level lease quantum). Verified ≈0.02% relative. |
+
+Proof + the machine-checked gate (0 deviation on structured + random
+worlds, never over-admits):
+[`research/bigger-bets/federation/federated-wfe-gate.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/research/bigger-bets/federation/federated-wfe-gate.ts);
+theorem write-up in
+[`research/gale/PILLAR4-fairness.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/research/gale/PILLAR4-fairness.md)
+§"Federated composition".
+
+### Honest scope
+
+- **Exact in the all-backlogged limit** (the common overload case).
+- **Mixed saturation** (a region with a demand-bottlenecked co-tenant)
+  inherits in-region WFE's **T3 reserve gap**: the shipped *streaming*
+  code reclaims only from **truly-absent** regions (which never call the
+  pool), not from a present-but-paused one — so it strands a saturated
+  participant's reserve and deviates from the *clairvoyant* fluid oracle
+  by that fraction. This is exactly what a flat *streaming* WFE does; no
+  streaming limiter matches the clairvoyant oracle without a demand
+  oracle.
+- **Topology.** `regionFairPool` is the **in-process** pool — correct and
+  complete for a **single arbiter process** all regions consult (e.g. a
+  central rate-limit service), and the substrate the tests verify against
+  the flat oracle. Distributing the pool across **separate region
+  processes** needs the same per-region accounting in a shared store (a
+  Redis hash of `region → {weight, used}`, the weighted analog of
+  `RegionalEscrow`'s Lua) — the documented production path (DR-FWFE-1),
+  staged exactly as the base WFE shipped L1 then L2.
+
+Runnable demo:
+[`examples/federated-weighted-fair-escrow.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/federated-weighted-fair-escrow.ts)
+(`npx tsx examples/federated-weighted-fair-escrow.ts`).
 
 ## Failure modes
 
@@ -169,11 +281,14 @@ or `research/bigger-bets/pillar4-wfe/DESIGN.md` §7.1.
 ## Roadmap notes
 
 - **0.9.1** ships single-pool WFE (this page).
-- **0.10.x** — federated WFE: compose `federate(...)` with WFE via the
-  `l2` slot. Requires a `(region, tenant)` cross-fairness theorem
-  (DESIGN.md §12, DR-P4-7).
-- **0.10.x+** — hierarchical weights (teams-within-orgs), conditional
-  on demand (DR-P4-8).
+- **Shipped** — **federated WFE**: `federatedWeightedFairEscrow` +
+  `regionFairPool`, the two-level region→tenant composition with the
+  `(region, tenant)` cross-fairness theorem (DR-P4-7, now *shipped*). See
+  [Federated Weighted Fair Escrow](#federated-weighted-fair-escrow-cross-region)
+  above. The in-process pool ships now; the store-backed multi-process
+  pool (DR-FWFE-1) is the next layer.
+- **next** — arbitrary hierarchical weights (teams-within-orgs) on the
+  same two-level machinery (DR-P4-8).
 - **0.10.x?** — hot-path-fused leased WFE inside `twoTier` (DR-P4-9),
   conditional on a benchmark demonstrating ≥ 2× speedup over the
   Option L2-B path. The current `l2: Store` shape is fast enough for
