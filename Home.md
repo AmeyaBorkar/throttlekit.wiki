@@ -13,6 +13,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 - **A real synchronous API.** `checkSync` is allocation-free at 169 ns/op — uncommon among JS limiters.
 - **Breadth on one core.** **Seven** rate-limit algorithms plus first-class billing `quota` (calendar-month/-week/-day, fixed, rolling — leap-correct), **seven exact backends** + a best-effort Workers KV, **a dozen+ framework & transport bindings** (incl. NestJS — with the new `@RateLimit` decorator — AWS Lambda, gRPC, tRPC, SvelteKit, Remix, Elysia + a transport-agnostic `createEnforcer`), non-consuming `peek` / `forecast` introspection, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, an LLM cost-control stack (`tokenBudget` / `distributedTokenBudget` + `learnedReservation`), a `.throttlekit.yaml` rate-limit-as-code config, and a `throttlekit` CLI (`benchmark` / `doctor` / `replay`).
 - **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
+- **Not Node-only.** A gRPC **service door** (`throttlekit-server`) + a **`throttlekit-py`** client reach the *same* limiter from any language — rate, cost, concurrency, and unified admission — with decisions proven bit-for-bit against language-neutral golden vectors. See [Polyglot & Python](Polyglot-and-Python).
 
 ## Guides
 
@@ -30,6 +31,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 | [Operations](Operations) | Standards headers, trusted-proxy IP keys, PII-safe HMAC keys, OpenTelemetry, failure modes |
 | [Performance](Performance) | Benchmarks, the honest head-to-head, and where it loses |
 | [Migrating](Migrating) | Drop-in paths from `express-rate-limit` and `rate-limiter-flexible`, plus recipes |
+| [Polyglot & Python](Polyglot-and-Python) | Reach the same limiter from any language — the `throttlekit-server` gRPC service + the `throttlekit-py` client; every axis, bit-for-bit |
 | [Research: GALE & TALE](Research) | The provable distributed-leasing and LLM token-budget-escrow programs |
 
 ## In the repository
