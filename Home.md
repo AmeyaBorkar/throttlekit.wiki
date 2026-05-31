@@ -15,6 +15,25 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 - **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
 - **Not Node-only.** A gRPC **service door** (`throttlekit-server`) + a **`throttlekit-py`** client reach the *same* limiter from any language — rate, cost, concurrency, and unified admission — with decisions proven bit-for-bit against language-neutral golden vectors. See [Polyglot & Python](Polyglot-and-Python).
 
+## How it compares
+
+The incumbents are good at what they do — this is what ThrottleKit adds on top. Every row is a shipped, tested feature.
+
+| | `express-rate-limit` | `rate-limiter-flexible` | `@upstash/ratelimit` | **ThrottleKit** |
+|---|:--:|:--:|:--:|:--:|
+| Provable, **fleet-size-independent** overshoot bound (TLA⁺-checked) | – | – | – | **✓** |
+| Synchronous, allocation-free check | – | – | – | **✓ 169 ns** |
+| One algorithm, proven **bit-identical** across backends | – | – | – | **✓ (6 stores)** |
+| Two-tier leasing — amortized round trips, *bounded* overshoot | – | – | – | **✓** |
+| LLM **token-budget escrow** (post-hoc cost axis) | – | – | – | **✓ (TALE)** |
+| Unified **rate × concurrency × cost** in one decision | – | – | – | **✓** |
+| Weighted-fair · overload shedding · fixed-memory DDoS sketch | – | – | – | **✓** |
+| Polyglot from one **verified** core (Python today) | – | – | – | **✓** |
+| Framework / transport adapters | 1 | a few | – | **13** |
+| Zero runtime dependencies | – | – | – | **✓** |
+
+About distributed-*correctness* + breadth — the benchmarks (incl. where an incumbent wins) are reproducible: [Performance](Performance) · [BENCH.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/BENCH.md). Coming from another library? [Migrating](Migrating).
+
 ## Guides
 
 | Page | What's in it |
