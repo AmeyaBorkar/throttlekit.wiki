@@ -108,4 +108,4 @@ The polyglot surface is **experimental (alpha)**. The `.proto` is the comfortabl
 - [`throttlekit-server`](https://github.com/AmeyaBorkar/throttlekit/tree/main/server) — the gRPC service (README + deploy/failure-mode tables).
 - [`throttlekit-py`](https://github.com/AmeyaBorkar/throttlekit-py) — the Python client ([wiki](https://github.com/AmeyaBorkar/throttlekit-py/wiki)).
 - [Unified admission](Unified-Admission) · [Distributed adaptive concurrency](Distributed-Adaptive-Concurrency) — the axes, in the Node core.
-- [Research: GALE & TALE](Research) — the programs the cost/concurrency axes come from.
+- [GALE & TALE](Research) — where the cost/concurrency axes come from.

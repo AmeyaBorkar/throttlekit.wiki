@@ -1,6 +1,6 @@
-# Research: GALE & TALE
+# GALE & TALE — the proven guarantees
 
-ThrottleKit's distributed guarantees are not folklore — they come from two formal research programs developed alongside the library (target venues SIGMETRICS/POMACS and NSDI). Both are proven and measured, gated under [`research/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research) and `test/`; the pieces that ship into the public API are marked below. Reproduce with `npx vitest run test/gale` and `npx vitest run test/cost`.
+ThrottleKit's distributed guarantees aren't folklore — they come from two bodies of engineering developed alongside the library, **GALE** and **TALE**. Both are proven and measured: gated under [`research/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research) and `test/`, with the pieces that ship into the public API marked below. Reproduce with `npx vitest run test/gale` and `npx vitest run test/cost`.
 
 ## GALE — Globally-Accounted Learned Escrow
 

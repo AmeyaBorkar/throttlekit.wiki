@@ -96,7 +96,7 @@ const limiter = twoTier({
 
 ### Formally verified — and independent of fleet size
 
-These bounds are proven, not claimed. A [TLA⁺ spec](https://github.com/AmeyaBorkar/throttlekit/blob/main/spec/DistributedLeasing.tla) is **model-checked with TLC** — carryover overshoot is *exactly* `Limit + N·(Batch−1)` (a counterexample shows it's tight, not loose) — and window-coupling tightens it to **exactly `Limit`, independent of N** ([second spec](https://github.com/AmeyaBorkar/throttlekit/blob/main/spec/GaleWindowCoupledLeasing.tla) + a Java-free [exhaustive checker](https://github.com/AmeyaBorkar/throttlekit/blob/main/test/gale/leasing-variants.test.ts) reproducing both in CI). This is the shipped core of **GALE**, the [research track](Research) on provable distributed leasing. Full write-up: [`docs/FORMAL-MODEL.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md).
+These bounds are proven, not claimed. A [TLA⁺ spec](https://github.com/AmeyaBorkar/throttlekit/blob/main/spec/DistributedLeasing.tla) is **model-checked with TLC** — carryover overshoot is *exactly* `Limit + N·(Batch−1)` (a counterexample shows it's tight, not loose) — and window-coupling tightens it to **exactly `Limit`, independent of N** ([second spec](https://github.com/AmeyaBorkar/throttlekit/blob/main/spec/GaleWindowCoupledLeasing.tla) + a Java-free [exhaustive checker](https://github.com/AmeyaBorkar/throttlekit/blob/main/test/gale/leasing-variants.test.ts) reproducing both in CI). This is the shipped core of **GALE**, ThrottleKit's [provable distributed-leasing](Research) work. Full write-up: [`docs/FORMAL-MODEL.md`](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md).
 
 ### Sizing the lease (`leaseSizer`)
 
@@ -110,7 +110,7 @@ const batch = sizer.size();      // use as twoTier lease.batch
 sizer.observe(demandThisWindow); // learn for next window
 ```
 
-This can never loosen the bound: under `windowCoupled` the overshoot is exactly `Limit` *regardless of batch*, so the batch sets only coordination frequency, not safety. These are GALE Pillars 2–3 (see the [research track](Research)).
+This can never loosen the bound: under `windowCoupled` the overshoot is exactly `Limit` *regardless of batch*, so the batch sets only coordination frequency, not safety. These are GALE Pillars 2–3 (see [GALE & TALE](Research)).
 
 **Pillar 2 is wired into the lease loop.** Rather than drive the sizer by hand, pass `lease.adaptive` and `twoTier` sizes each key's batch online for you — feeding the per-key learner the demand that key served each window and leasing at the size it reads back:
 

@@ -12,7 +12,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 - **One algorithm, every backend, proven identical.** The same strategy code runs in-memory, on Redis (atomic Lua), Postgres, **Cloudflare** (Durable Objects / D1), **DynamoDB**, and **Deno KV** — a dual-path conformance suite proves the decisions bit-identical.
 - **A real synchronous API.** `checkSync` is allocation-free at 169 ns/op — uncommon among JS limiters.
 - **Breadth on one core.** **Seven** rate-limit algorithms plus first-class billing `quota` (calendar-month/-week/-day, fixed, rolling — leap-correct), **seven exact backends** + a best-effort Workers KV, **a dozen+ framework & transport bindings** (incl. NestJS — with the new `@RateLimit` decorator — AWS Lambda, gRPC, tRPC, SvelteKit, Remix, Elysia + a transport-agnostic `createEnforcer`), non-consuming `peek` / `forecast` introspection, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, an LLM cost-control stack (`tokenBudget` / `distributedTokenBudget` + `learnedReservation`), a `.throttlekit.yaml` rate-limit-as-code config, and a `throttlekit` CLI (`benchmark` / `doctor` / `replay`).
-- **Research-backed, and shipping.** The [GALE and TALE](Research) research programs underpin the distributed guarantees; their results land as real features.
+- **Proven, and shipping.** The guarantees that underpin the distributed paths — [GALE and TALE](Research) — each land as a real feature, model-checked or measured before it ships.
 - **Not Node-only.** A gRPC **service door** (`throttlekit-server`) + a **`throttlekit-py`** client reach the *same* limiter from any language — rate, cost, concurrency, and unified admission — with decisions proven bit-for-bit against language-neutral golden vectors. See [Polyglot & Python](Polyglot-and-Python).
 
 ## How it compares
@@ -51,7 +51,7 @@ About distributed-*correctness* + breadth — the benchmarks (incl. where an inc
 | [Performance](Performance) | Benchmarks, the honest head-to-head, and where it loses |
 | [Migrating](Migrating) | Drop-in paths from `express-rate-limit` and `rate-limiter-flexible`, plus recipes |
 | [Polyglot & Python](Polyglot-and-Python) | Reach the same limiter from any language — the `throttlekit-server` gRPC service + the `throttlekit-py` client; every axis, bit-for-bit |
-| [Research: GALE & TALE](Research) | The provable distributed-leasing and LLM token-budget-escrow programs |
+| [GALE & TALE — the guarantees](Research) | How the provable distributed-leasing and LLM token-budget-escrow paths are proven |
 
 ## In the repository
 
@@ -59,6 +59,6 @@ About distributed-*correctness* + breadth — the benchmarks (incl. where an inc
 - [THROTTLEKIT.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/THROTTLEKIT.md) — full design and architecture.
 - [SCOREBOARD.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/SCOREBOARD.md) — benchmarks, correctness guarantees, feature matrix.
 - [docs/FORMAL-MODEL.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/docs/FORMAL-MODEL.md) — the formally-verified leasing bound.
-- [research/](https://github.com/AmeyaBorkar/throttlekit/tree/main/research) — the GALE and TALE tracks.
+- [research/](https://github.com/AmeyaBorkar/throttlekit/tree/main/research) — the design docs, proofs, and evals behind the guarantees.
 - [examples/](https://github.com/AmeyaBorkar/throttlekit/tree/main/examples) — a runnable file for every feature.
 - [CHANGELOG.md](https://github.com/AmeyaBorkar/throttlekit/blob/main/CHANGELOG.md) — release history.

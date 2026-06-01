@@ -15,7 +15,7 @@
 - [Performance](Performance)
 - [Migrating](Migrating)
 - [Polyglot & Python](Polyglot-and-Python)
-- [Research: GALE & TALE](Research)
+- [GALE & TALE](Research)
 
 ---
 

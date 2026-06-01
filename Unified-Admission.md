@@ -349,8 +349,8 @@ update — the limit contracts on overload signals.
 - [Federation](Federation) — the cross-cluster federation primitive
   that composes with `unifiedAdmission`.
 - [Operations](Operations) — Prometheus / Grafana / OTel guidance.
-- [Research: GALE & TALE](Research) — the bounded-overshoot research
-  program `unifiedAdmission` plugs into.
+- [GALE & TALE](Research) — the bounded-overshoot guarantees
+  `unifiedAdmission` plugs into.
 - `examples/unified.ts` in the repo — runnable LLM-gateway-style demo.
 - `research/bigger-bets/unified/DESIGN.md` — the design lock + decision records.
 - `research/bigger-bets/unified/THEORY.md` — joint-vs-marginal empirical

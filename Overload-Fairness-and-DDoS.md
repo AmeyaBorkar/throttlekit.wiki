@@ -65,7 +65,7 @@ for await (const tok of completion) {
 }
 ```
 
-It dominates the two production corners at once: reserving `max_tokens` up front never overshoots but sterilizes most of every reservation on a heavy-tailed length distribution, while charging the real cost only at completion is efficient but overshoots by up to `C · max_tokens`. `tokenBudget` gets reserve-max's safety at admit-then-count's utilization, with no dependence on the cap. It is the shipped Layer 1 of **TALE** (see the [research track](Research)).
+It dominates the two production corners at once: reserving `max_tokens` up front never overshoots but sterilizes most of every reservation on a heavy-tailed length distribution, while charging the real cost only at completion is efficient but overshoots by up to `C · max_tokens`. `tokenBudget` gets reserve-max's safety at admit-then-count's utilization, with no dependence on the cap. It is the shipped Layer 1 of **TALE** (see [GALE & TALE](Research)).
 
 For a budget shared across a **fleet of gateways**, **`distributedTokenBudget`** runs the same stop-at-boundary debit as an atomic read-modify-write against a `Store` — the `B = 1` GALE window-coupled instantiation with the token as the unit — so the per-token overshoot stays **0 independent of fleet size**:
 
@@ -104,7 +104,7 @@ if (policy.reserve() <= meter.remaining()) {  // admit only if the reservation f
 }
 ```
 
-**`predictiveReservation`** adds a per-request output-length *prediction* (e.g. a learning-to-rank model), blended against the robust learner with a Hedge meta-learner: accurate hints drive cost to the clairvoyant optimum (consistency), adversarial ones fall back to the no-regret quantile (robustness), and **safety is untouched** — the prediction is just a number the meter caps, so no prediction can breach the budget. These are TALE Layers 2–3 (see the [research track](Research)); safety always stays the meter's job — the learner only makes admission efficient.
+**`predictiveReservation`** adds a per-request output-length *prediction* (e.g. a learning-to-rank model), blended against the robust learner with a Hedge meta-learner: accurate hints drive cost to the clairvoyant optimum (consistency), adversarial ones fall back to the no-regret quantile (robustness), and **safety is untouched** — the prediction is just a number the meter caps, so no prediction can breach the budget. These are TALE Layers 2–3 (see [GALE & TALE](Research)); safety always stays the meter's job — the learner only makes admission efficient.
 
 ## Surviving a flood
 
