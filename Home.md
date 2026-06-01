@@ -1,6 +1,6 @@
 # ThrottleKit Wiki
 
-**Rate limiting you can _prove_ — a machine-checked, fleet-size-independent overshoot bound, on one small core, from a 169 ns in-process check to a global cluster.**
+**Rate limiting you can _prove_ — built on GALE & TALE.** A machine-checked, fleet-size-independent overshoot bound (**GALE** — provable distributed leasing) and an LLM token-budget escrow (**TALE**), on one small core, from a 169 ns in-process check to a global cluster.
 
 ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **storage** is one atomic primitive, and **adapters** are thin glue. That separation lets the *same* configuration run as an allocation-free in-process check or atomically across a cluster — and makes the distributed behaviour something you can verify rather than hope for.
 
