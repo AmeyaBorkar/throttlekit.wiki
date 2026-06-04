@@ -12,7 +12,7 @@
 - [Advanced limiting](Advanced-Limiting)
 - [Overload, fairness & DDoS](Overload-Fairness-and-DDoS)
 - [Operations](Operations)
-- [Monitoring & the Lens](Monitoring-and-the-Lens)
+- [Monitoring](Monitoring-and-the-Lens)
 - [Performance](Performance)
 - [Migrating](Migrating)
 - [Polyglot & Python](Polyglot-and-Python)

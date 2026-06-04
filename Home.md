@@ -14,7 +14,7 @@ ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **s
 - **Breadth on one core.** **Seven** rate-limit algorithms plus first-class billing `quota` (calendar-month/-week/-day, fixed, rolling — leap-correct), **seven exact backends** + a best-effort Workers KV, **a dozen+ framework & transport bindings** (incl. NestJS — with the new `@RateLimit` decorator — AWS Lambda, gRPC, tRPC, SvelteKit, Remix, Elysia + a transport-agnostic `createEnforcer`), non-consuming `peek` / `forecast` introspection, multi-dimensional single-round-trip checks, fixed-memory DDoS sketches, adaptive concurrency, weighted fair-share admission, an LLM cost-control stack (`tokenBudget` / `distributedTokenBudget` + `learnedReservation`), a `.throttlekit.yaml` rate-limit-as-code config, and a `throttlekit` CLI (`benchmark` / `doctor` / `replay`).
 - **Proven, and shipping.** The guarantees that underpin the distributed paths — [GALE and TALE](Research) — each land as a real feature, model-checked or measured before it ships.
 - **Not Node-only.** A gRPC **service door** (`throttlekit-server`) + a **`throttlekit-py`** client reach the *same* limiter from any language — rate, cost, concurrency, and unified admission — with decisions proven bit-for-bit against language-neutral golden vectors. See [Polyglot & Python](Polyglot-and-Python).
-- **A dashboard that answers "which axis throttled me?"** The built-in, zero-dependency **[Lens](Monitoring-and-the-Lens)** shows live **binding-axis attribution** — *which* of rate / concurrency / cost bound each denial — the one view no other rate-limiter dashboard can render, beside a Guarantee panel tracking the proven overshoot line. On by default on `throttlekit-server`.
+- **A dashboard that answers "which axis throttled me?"** A built-in, zero-dependency **[terminal dashboard](Monitoring-and-the-Lens)** (`throttlekit-server --tui`) shows live **binding-axis attribution** — *which* of rate / concurrency / cost bound each denial — the one view no other rate-limiter dashboard can render. No browser, no backend; for headless use the same signal exports to Grafana.
 
 ## How it compares
 
@@ -30,7 +30,7 @@ The incumbents are good at what they do — this is what ThrottleKit adds on top
 | Unified **rate × concurrency × cost** in one decision | – | – | – | **✓** |
 | Weighted-fair · overload shedding · fixed-memory DDoS sketch | – | – | – | **✓** |
 | Polyglot from one **verified** core (Python today) | – | – | – | **✓** |
-| Live **binding-axis** monitoring dashboard (which axis is throttling) | – | – | – | **✓ (Lens)** |
+| Live **binding-axis** monitoring dashboard (which axis is throttling) | – | – | – | **✓ (TUI)** |
 | Framework / transport adapters | 1 | a few | – | **13** |
 | Zero runtime dependencies | – | – | – | **✓** |
 
@@ -50,7 +50,7 @@ About distributed-*correctness* + breadth — the benchmarks (incl. where an inc
 | [Advanced limiting](Advanced-Limiting) | Multi-dimensional limits, adaptive concurrency, leaky-bucket shaping |
 | [Overload, fairness & DDoS](Overload-Fairness-and-DDoS) | Adaptive load-shedding, fair-share & weighted fairness, fixed-memory sketches |
 | [Operations](Operations) | Standards headers, trusted-proxy IP keys, PII-safe HMAC keys, OpenTelemetry, failure modes |
-| [Monitoring & the Lens](Monitoring-and-the-Lens) | The built-in dashboard: live binding-axis attribution + the full ops board — embedded, sidecar, on the server (default-on), or fleet-aggregated |
+| [Monitoring](Monitoring-and-the-Lens) | The built-in **terminal dashboard** (`throttlekit-server --tui`): live binding-axis attribution + the full ops board, no browser or backend |
 | [Performance](Performance) | Benchmarks, the honest head-to-head, and where it loses |
 | [Migrating](Migrating) | Drop-in paths from `express-rate-limit` and `rate-limiter-flexible`, plus recipes |
 | [Polyglot & Python](Polyglot-and-Python) | Reach the same limiter from any language — the `throttlekit-server` gRPC service + the `throttlekit-py` client; every axis, bit-for-bit |
