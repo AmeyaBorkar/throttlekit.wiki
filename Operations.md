@@ -78,6 +78,10 @@ const limiter = tapDecisions(rateLimit({ strategy: gcra({ limit: 100, periodMs: 
 
 It's the primitive that `withAnalytics` (built-in counters) and `instrumentLimiter` (OpenTelemetry) build on — reach for it when you want the raw stream. All three wrappers forward `peek`/`forecast`/`close`, so introspection and disposal survive wrapping.
 
+### A live dashboard — the Lens
+
+Want to *see* this rather than wire it into a backend? **[`throttlekit-lens`](Monitoring-and-the-Lens)** is a built-in, zero-dependency, read-only dashboard built on exactly these primitives (`tapDecisions` + `withAnalytics`, plus their unified-admission siblings). It serves the full ops board for any limiter — and, for a `unifiedAdmission`, **live binding-axis attribution**: which of rate / concurrency / cost is throttling each key right now, with the exact per-axis `Decision` a click away. It's **on by default** on [`throttlekit-server`](Polyglot-and-Python), or mount it in your own app. → [Monitoring & the Lens](Monitoring-and-the-Lens)
+
 ## Failure modes
 
 The in-process `MemoryStore` never fails. A distributed store can: if Redis is unreachable, `check()` rejects (`StoreUnavailableError`). **You decide what that means** — every adapter takes a `fail` policy and fires `onError` before applying it:
