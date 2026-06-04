@@ -19,8 +19,14 @@ A small standalone service (depends on the published `throttlekit` + `@grpc/grpc
 
 ```bash
 npx throttlekit-server --config .throttlekit.yaml --port 50051
-#   --redis redis://… for a coordinated fleet; --tls-cert/--tls-key/--tls-ca for mTLS
+#   pick a shared store for a coordinated fleet (omit for a single-instance in-process memory store):
+#     --redis redis://…                             Redis
+#     --postgres-url postgres://user:pass@host/db   Postgres (no Redis needed)
+#     --store dynamodb --dynamodb-table tk          DynamoDB (+ --dynamodb-create-table to provision)
+#   --tls-cert/--tls-key/--tls-ca for mTLS
 ```
+
+The server is **store-agnostic** behind a pluggable resolver — `--store memory|redis|postgres|dynamodb` (inferred from the URL flags when omitted). The client sends the same requests regardless of backend; the core computes every decision server-side, so they stay bit-identical. (Deno KV and Cloudflare D1 / Durable Objects / Workers KV are *edge-runtime* stores — reachable only inside those runtimes, not through the Node service door.)
 
 ```yaml
 # .throttlekit.yaml — one file, every axis
