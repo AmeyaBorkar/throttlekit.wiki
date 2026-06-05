@@ -16,7 +16,7 @@ The first distributed rate limiter with a hard, tight overshoot bound **independ
 
 The crux insight: **stranded capacity *is* overshoot debt** — both are held-but-unused credits surviving the L2 window boundary, so minimizing them tightens overshoot *and* raises utilization at once. The only real tension is hold-few-credits vs coordination cost, which the trilemma makes precise. Write-ups under [`research/gale/`](https://github.com/AmeyaBorkar/throttlekit/tree/main/research/gale).
 
-## TALE — escrow under cost uncertainty
+## TALE — Temporally-Accounted Learned Escrow
 
 The cost-axis sibling of GALE: **token-budget rate limiting for LLMs**, where a request's cost — its *output* tokens — is unknown at admission and revealed only as it streams. A reserve-then-reconcile escrow in three layers:
 

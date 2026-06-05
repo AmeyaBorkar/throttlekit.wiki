@@ -1,6 +1,6 @@
 # ThrottleKit Wiki
 
-**Beyond rate limiting — govern rate, concurrency & cost, _provably_.** Two engines do the hard part: **GALE** (provable distributed leasing — a fleet-size-independent overshoot bound, machine-checked in TLA⁺) and **TALE** (LLM token-budget escrow — meter what your model spends as it streams), on one small core, from a 169 ns in-process check to a global cluster. ([throttlekit.in](https://throttlekit.in))
+**Beyond rate limiting — govern rate, concurrency & cost, _provably_.** Two engines do the hard part: **GALE** (*Globally-Accounted Learned Escrow* — provable distributed leasing, a fleet-size-independent overshoot bound, machine-checked in TLA⁺) and **TALE** (*Temporally-Accounted Learned Escrow* — LLM token-budget escrow, meter what your model spends as it streams), on one small core, from a 169 ns in-process check to a global cluster. ([throttlekit.in](https://throttlekit.in))
 
 ThrottleKit rests on three ideas: **algorithms** are pure functions of time, **storage** is one atomic primitive, and **adapters** are thin glue. That separation lets the *same* configuration run as an allocation-free in-process check or atomically across a cluster — and makes the distributed behaviour something you can verify rather than hope for.
 
