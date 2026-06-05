@@ -10,6 +10,7 @@ throttlekit-server --config .throttlekit.yaml --tui
 ```
 ThrottleKit · memory · fail-open · 4 policies                 12:04:01 · 60s window
 ALLOW 1.2k   DENY 84   7% deny   ▁▂▃▅▇▅▃▂
+ Overview │ Latency │ Fairness │ Capacity │ Guarantee
 
 ─ BINDING AXIS  /  TOP DENIED KEYS ──────────────────────────────────────────────
 unified-api  10 denied            user-42     ███████ 312
@@ -24,7 +25,7 @@ checkout    6/8     rtt 12ms      unified-api 4/4  FENCED
 12:04:01 unified-api   user-42   [concurrency]  rem 0  retry 240ms
 12:04:00 api           ip-10.0.0.7 [rate]        rem 0  retry 1.2s
 
-q quit · ↑↓ scroll · p pause                                       0.0.0.0:50051
+q quit · 1-5/Tab views · ↑↓ scroll · p pause                       0.0.0.0:50051
 ```
 
 > The dashboard builds on the core's `@experimental` `admissionTap` / `withAdmissionAnalytics` primitives (needs `throttlekit >= 1.1.0`) and is itself `@experimental` — it lives outside the 1.x SemVer freeze. (It replaces the former browser-based `throttlekit-lens` package, which is deprecated.)
@@ -49,24 +50,28 @@ throttlekit-server --config .throttlekit.yaml --tui
 
 It watches the **server's** decisions, so it works for Python / Go / any-language clients too — whatever drives the server shows up. The taps are **synchronous, exception-swallowing, and O(1)**, so the dashboard can never perturb your control path or change a decision; the gRPC decisions are byte-for-byte unchanged.
 
-**Keys:** `q` (or `Ctrl-C`) quit · `↑` / `↓` scroll the denial feed · `PgUp` / `PgDn` page · `g` / `G` oldest / newest · `p` pause (freeze the feed).
+**Keys:** `1`–`5` (or `Tab` / `Shift-Tab`) switch views · `q` (or `Ctrl-C`) quit · `↑` / `↓` scroll the denial feed · `PgUp` / `PgDn` page · `g` / `G` oldest / newest · `p` pause (freeze the feed).
 
 A TUI inherently owns the terminal, so — unlike a loopback web page — it can't be on-by-default: it is **opt-in** (`--tui`) and needs an **interactive TTY**. Run without a TTY (a pipe, a container with no console, `systemd`) and the server prints a warning and serves normally **without** the dashboard. For **headless / production** monitoring, use OpenTelemetry → Grafana (the reference [`grafana/throttlekit-dashboard.json`](https://github.com/AmeyaBorkar/throttlekit/blob/main/grafana/throttlekit-dashboard.json) + the `denies_by_axis` counter).
 
-## What's on the board
+## The views
 
-- **Header** — store backend, fail-mode, policy count, the analytics window, and a clock.
-- **Throughput** — window allow / deny totals, the deny rate, and a deny-activity sparkline.
-- **Binding axis (hero)** — for the first unified admitter, denials broken down by lane (`rate` / `concurrency` / `cost` / `policy`) as live bars.
-- **Top denied keys** — Space-Saving top-K heavy hitters merged across policies (an upper bound — never misses a true heavy hitter).
-- **Concurrency health** — `inflight` vs `limit`, no-load RTT, and the distributed `share` / `lGlobal` / `nodes` + a `FENCED` marker when a node self-fences.
-- **Denials (live)** — a scrollable feed of recent denials, each with its policy, key, binding lane, and the exact `remaining` / `retryAfter`.
+A persistent strip (store backend · fail-mode · policy count · window · clock, plus the window allow / deny totals and a deny sparkline) sits above **five tabbed views** — press `1`–`5` or `Tab`:
+
+- **Overview** — the **binding-axis hero** (for the first unified admitter, denials by lane `rate` / `concurrency` / `cost` / `policy` as live bars), **top denied keys** (Space-Saving top-K, an upper bound — never misses a true heavy hitter), **concurrency health**, and the scrollable **live denial feed** (each row: policy, key, binding lane, exact `remaining` / `retryAfter`).
+- **Latency** — per-policy admit-path latency: avg / p50 / p99 / max + sample count over a rolling ring. A policy with no samples this window says so.
+- **Fairness** — for a weighted-fair-escrow policy, each tenant's **guaranteed share vs used vs borrowed** against the shared budget (green = within its guarantee, yellow = borrowed idle surplus).
+- **Capacity** — a non-consuming **forecast** for each policy's hottest key: spendable now, when capacity next returns (`+1 in`), and when it's fully replenished (`full in`). Sync-store limiters only; an async store / admitter / idle policy reads `n/a` honestly.
+- **Guarantee** — concurrency **headroom to a known line** (observed, never a "proof holding" needle): each guard's inflight vs its **enforced** ceiling, how many guards are draining over their slice, self-fence status, and the self-fence feed.
+
+**Lighting up Fairness & Guarantee on the server:** add a `fairEscrow` policy block (a weighted-fair-escrow limiter served by `check`, the request key being the tenant) to feed **Fairness**; any policy with a `concurrency` block feeds **Guarantee** and the concurrency-health readout. Both also work when you mount the hub in your own app.
 
 ## Honest scope (the non-claims)
 
 - The **binding-axis lane** needs `unifiedAdmission`; a single-axis `rateLimit()` has nothing to decompose (the board still works — it just shows policy/key attribution).
 - Numbers are **eventually-consistent and per-window**; top-K is Space-Saving (over-estimates, never misses a true heavy hitter).
 - It is a **single-process** view of the server you point it at — there is no built-in fleet merge in the terminal (use OTel/Grafana, which aggregates across a fleet).
+- The **Guarantee** view renders *observed* per-node status (inflight vs the guard's enforced ceiling), **not** a live proof — the fleet `Σ inflight ≤ L_global` bound is machine-checked in TLA⁺, not re-verified at runtime, and the per-key two-tier overshoot is a fleet property.
 - It is **not** bit-exact replay; it streams *live* decisions. Reproducing a past incident exactly is a future direction.
 - It is **read-only** and **opt-in** (interactive TTY); headless monitoring belongs on OTel.
 
