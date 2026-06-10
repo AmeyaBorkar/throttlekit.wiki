@@ -10,6 +10,7 @@ Measured 2026-05-31 (1.0.0) on an AMD Ryzen AI 9 HX 370 (24 threads), Node v24.1
 - `check` (async, GCRA): **~3.3M ops/s** (~300 ns/op).
 - Token bucket `checkSync`: ~5.5M ops/s; fixed window `checkSync`: ~5.2M ops/s.
 - Redis: exactly **one** `EVALSHA` round trip per check.
+- **Tier-2 Fleet lease:** spending a held lease (`LeaseSpender.spend`) is ~**10 ns/op** — a local counter decrement, no network. The `Fleet.Reserve` lease amortizes the per-request server round trip across a whole batch (a `twoTier(leased)` Redis batch-100 sustains ~**66.4k ops/s** end-to-end over the Docker-on-Windows path). See **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
 
 ## Head-to-head, the honest version
 

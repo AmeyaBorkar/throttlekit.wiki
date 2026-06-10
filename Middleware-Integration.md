@@ -131,9 +131,22 @@ app.get("/", (ctx) => admit(ctx, async () => "ok"));
 ## Forward-compat
 
 The adapters accept any `ConcurrencyGuard`, not just the in-process
-implementation. When 0.10.0 lands distributed adaptive concurrency, the
-same adapter wiring picks up the new guard transparently — no code change
-needed at the call site.
+implementation. **`distributedAdaptiveConcurrency` (0.10.0) drops in
+behind the same middleware** — its `DistributedConcurrencyGuard` keeps
+`acquire()` synchronous, so passing it as the `guard` gives every route a
+**fleet-shared ceiling** with no call-site change:
+
+```ts
+import { expressAdaptiveConcurrency, distributedAdaptiveConcurrency, RedisConcurrencyCoordinator } from "throttlekit";
+
+const guard = distributedAdaptiveConcurrency({
+  coordinator: new RedisConcurrencyCoordinator({ client, aggregate: "median" }),
+  nodeId: process.env.HOSTNAME!, key: "inference-cluster",
+});
+app.use(expressAdaptiveConcurrency({ guard })); // same adapter, now a fleet-wide bound
+```
+
+See [Distributed adaptive concurrency](Distributed-Adaptive-Concurrency). Behind a ThrottleKit server the same fleet-shared ceiling is reachable over the existing `Admit` RPC with no client change — see **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
 
 ## See also
 

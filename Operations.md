@@ -78,9 +78,13 @@ const limiter = tapDecisions(rateLimit({ strategy: gcra({ limit: 100, periodMs: 
 
 It's the primitive that `withAnalytics` (built-in counters) and `instrumentLimiter` (OpenTelemetry) build on — reach for it when you want the raw stream. All three wrappers forward `peek`/`forecast`/`close`, so introspection and disposal survive wrapping.
 
-### A live dashboard — in your terminal
+### A live dashboard — in your terminal (the Lens)
 
-Want to *see* this rather than wire it into a backend? `throttlekit-server --config x.yaml --tui` opens a built-in, zero-dependency, read-only **terminal dashboard** built on exactly these primitives (`tapDecisions` + `withAnalytics`, plus their unified-admission siblings). It renders the full ops board for any policy — and, for a `unifiedAdmission`, **live binding-axis attribution**: which of rate / concurrency / cost is throttling each key right now, with the exact per-axis numbers in the live denial feed. Opt-in (`--tui`, an interactive TTY); for headless / production, stay on OpenTelemetry → Grafana. → [Monitoring](Monitoring-and-the-Lens)
+Want to *see* this rather than wire it into a backend? `throttlekit-server --config x.yaml --tui` opens **ThrottleKit Lens** — a built-in, zero-dependency, read-only **terminal dashboard** built on exactly these primitives (`tapDecisions` + `withAnalytics`, plus their unified-admission siblings). It renders the full ops board for any policy — and, for a `unifiedAdmission`, **live binding-axis attribution**: which of rate / concurrency / cost is throttling each key right now, with the exact per-axis numbers in the live denial feed. Opt-in (`--tui`, an interactive TTY); for headless / production, stay on OpenTelemetry → Grafana. → [Monitoring](Monitoring-and-the-Lens)
+
+### The Monitor door — read remotely, from any language
+
+The Lens is one view of the server's live state; the **Monitor door** is the same state as a **programmable, remote read API**, distinct from the TUI. It's the read-only `throttlekit.v1.Monitor` gRPC service (`GetSnapshot` for a point-in-time pull, `Watch` for a stream), plus a Prometheus `/metrics` endpoint (e.g. `throttlekit_denied_by_axis_total` for binding-axis attribution) and a gRPC health check — so a sidecar, a dashboard, or a non-Node service can read the ops board without touching the request path. `Monitor` is a **new additive service** under `throttlekit.v1`. For headless production this is the companion to OTel → Grafana.
 
 ## Failure modes
 

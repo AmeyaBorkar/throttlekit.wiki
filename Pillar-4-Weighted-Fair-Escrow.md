@@ -230,11 +230,16 @@ theorem write-up in
 - **Topology.** `regionFairPool` is the **in-process** pool — correct and
   complete for a **single arbiter process** all regions consult (e.g. a
   central rate-limit service), and the substrate the tests verify against
-  the flat oracle. Distributing the pool across **separate region
-  processes** needs the same per-region accounting in a shared store (a
-  Redis hash of `region → {weight, used}`, the weighted analog of
-  `RegionalEscrow`'s Lua) — the documented production path (DR-FWFE-1),
-  staged exactly as the base WFE shipped L1 then L2.
+  the flat oracle. To distribute the pool across **separate region
+  processes**, **`RedisRegionFairPool`** keeps the same per-region
+  accounting in a shared store (the weighted-max-min ceiling math ported
+  to atomic Lua over a Redis hash, the weighted analog of
+  `RegionalEscrow`'s Lua) — verified grant-for-grant against the
+  in-process oracle on live Redis — so federated fair-escrow stays correct
+  when each region runs as its own process (DR-FWFE-1). Behind a server
+  this is also reachable over the existing `Check` RPC
+  (`federatedFairEscrow:`) with no client change — see
+  **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
 
 Runnable demo:
 [`examples/federated-weighted-fair-escrow.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/federated-weighted-fair-escrow.ts)
@@ -286,7 +291,8 @@ or `research/bigger-bets/pillar4-wfe/DESIGN.md` §7.1.
   `(region, tenant)` cross-fairness theorem (DR-P4-7, now *shipped*). See
   [Federated Weighted Fair Escrow](#federated-weighted-fair-escrow-cross-region)
   above. The in-process pool ships now; the store-backed multi-process
-  pool (DR-FWFE-1) is the next layer.
+  pool **`RedisRegionFairPool`** (DR-FWFE-1) is **also shipped** for
+  separate-region-process topologies.
 - **next** — arbitrary hierarchical weights (teams-within-orgs) on the
   same two-level machinery (DR-P4-8).
 - **0.10.x?** — hot-path-fused leased WFE inside `twoTier` (DR-P4-9),

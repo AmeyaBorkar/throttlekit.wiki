@@ -70,6 +70,12 @@ keep nodes NTP-synced and the default margin covers it). `local-only` opts out b
 design (it serves through an outage). The unbounded-skew + uncooperative-backend case
 is provably impossible to bound (FLP/CAP) — a theorem, not a setting.
 
+> **From any client, no client change.** Behind a ThrottleKit server this
+> is a Tier-1 feature reachable over the server's *existing* `Admit` RPC
+> (`distributedConcurrency:` policy) — a stock client (including Python)
+> gets the fleet-shared ceiling just by pointing at the policy. See
+> **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
+
 ## The fan-out overshoot problem
 
 A single backend has true capacity `C` (time-varying, unknown). `N` gateway

@@ -19,6 +19,12 @@ Java. The end-to-end eval against a real Lua-backed coordinator is in
 > `federate(...)` only when your processes span MULTIPLE regions and you
 > need a single global budget across them.
 
+> **From any client, no client change.** Behind a ThrottleKit server this
+> is a Tier-1 feature reachable over the server's *existing* `Check` RPC
+> (`federated:` policy) — a stock client (including Python) gets it just
+> by pointing at a federated policy. See
+> **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
+
 ## Quick start
 
 ```ts

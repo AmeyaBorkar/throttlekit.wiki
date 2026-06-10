@@ -120,6 +120,13 @@ evaluation order so the value is deterministic regardless of backend.
 short-circuited axes also `undefined` (so you can identify the first
 denying axis from absence alone).
 
+Behind a ThrottleKit server the binding axis is also readable **remotely
+and from any language** via the read-only **Monitor door** (`GetSnapshot`
+/ `Watch`), and exported to Prometheus `/metrics` as
+`throttlekit_denied_by_axis_total` — the same signal, off the request
+path. See the [Monitoring guide](Monitoring-and-the-Lens) and
+[Operations](Operations).
+
 ## Lifecycle — `admit()` vs `admitSync()`
 
 - `admit()` is **async** and returns `Promise<UnifiedAdmission>` —

@@ -83,7 +83,7 @@ for await (const tok of completion) {
 }
 ```
 
-It carries a Lua form for single-round-trip Redis, and works over any `Store` (Postgres, DynamoDB, D1, Deno KV); the multi-gateway reduction is *byte-identical* to GALE's leased budget.
+It carries a Lua form for single-round-trip Redis, and works over any `Store` (Postgres, DynamoDB, D1, Deno KV); the multi-gateway reduction is *byte-identical* to GALE's leased budget. Behind a ThrottleKit server this fleet-shared budget is reachable from any client (including Python) over the existing `Debit` RPC (`fleetBudget:`) with no client change — see **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
 
 ## Pacing admission over the budget (`learnedReservation` / `predictiveReservation`)
 

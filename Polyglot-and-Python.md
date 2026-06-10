@@ -105,9 +105,13 @@ d = api.check(api_key)   # decided server-side, in Lua; same key scheme as the N
 
 `throttlekit-py` vendors the contract from the core with checksums (`scripts/sync_contract.py`): the `throttlekit.proto`, the golden vectors, and the runtime Lua (with the core's `manifest.json`). A **drift-gate** test fails if any vendored byte diverges from its pinned checksum, and the real proof is behavioral — the cross-language conformance suite replays every rate-limit vector through Python → vendored Lua → real Redis and asserts each reply field equals the Node oracle.
 
+## Fleet-coordinated features — over the existing RPCs
+
+The **Tier-1 distributed features reach Python with no client change** — they ride the server's *existing* decision RPCs, so a stock `ServiceBackend` gets them just by pointing at a fleet-configured policy: `federated:` / `federatedFairEscrow:` over `check`, `fleetBudget:` over `debit`, and `distributedConcurrency:` over `admit`. The coordination lives server-side; the client just makes the same call it always did. On top of that the server adds two **new additive services** with first-class Python clients (0.5.0): the **Fleet** lease door (`Fleet.Reserve` — a client-held window-coupled lease, the Tier-2 path) and the read-only **Monitor** door (`GetSnapshot` / `Watch`, the programmable observability surface — see [Operations](Operations)). Full picture in **[Scaling & the Fleet](Scaling-and-the-Fleet)**.
+
 ## Status
 
-The polyglot surface is **experimental (alpha)**. The `.proto` is the comfortable, additive-only contract; the raw Lua wire ships `frozen: false`, so the direct `RedisBackend` may change with the core's scripts. Today's clients are single-instance for the stateful axes (cost/concurrency); fleet-coordinated variants are planned, reachable by the **same** client API.
+The polyglot surface is **experimental (alpha)**. The `.proto` is the comfortable, **additive-only** contract (Monitor + Fleet are new additive services; the decision RPCs are unchanged); the raw Lua wire ships `frozen: false`, so the direct `RedisBackend` may change with the core's scripts. The single-instance stateful axes (cost/concurrency) still work standalone; the fleet-coordinated variants above are reachable by the **same** client API.
 
 ## See also
 

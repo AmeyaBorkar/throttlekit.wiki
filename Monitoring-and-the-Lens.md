@@ -1,6 +1,6 @@
-# Monitoring — the live terminal dashboard
+# Monitoring — ThrottleKit Lens
 
-`throttlekit-server --config x.yaml --tui` opens a built-in, **zero-dependency, read-only** monitoring dashboard **right in your terminal** — no browser, no metrics backend. It gives *every* policy the full operational board, and one view no other rate-limiter dashboard renders: **live binding-axis attribution**.
+**ThrottleKit Lens** is the project's built-in monitoring dashboard — a **zero-dependency, read-only** board that runs **right in your terminal**: `throttlekit-server --config x.yaml --tui`, no browser and no metrics backend. It gives *every* policy the full operational board across **eight tabbed views**, and one view no other rate-limiter dashboard renders: **live binding-axis attribution**. Need it remotely, or from another language? The same state is a read-only gRPC service — the **Monitor door** (below).
 
 ```bash
 throttlekit-server --config .throttlekit.yaml --tui
@@ -10,7 +10,7 @@ throttlekit-server --config .throttlekit.yaml --tui
 ```
 ThrottleKit · memory · fail-open · 4 policies                 12:04:01 · 60s window
 ALLOW 1.2k   DENY 84   7% deny   ▁▂▃▅▇▅▃▂
- Overview │ Latency │ Fairness │ Capacity │ Guarantee
+ Overview │ Latency │ Fairness │ Capacity │ Guarantee │ Cost Room │ Replay │ Plan
 
 ─ BINDING AXIS  /  TOP DENIED KEYS ──────────────────────────────────────────────
 unified-api  10 denied            user-42     ███████ 312
@@ -25,7 +25,7 @@ checkout    6/8     rtt 12ms      unified-api 4/4  FENCED
 12:04:01 unified-api   user-42   [concurrency]  rem 0  retry 240ms
 12:04:00 api           ip-10.0.0.7 [rate]        rem 0  retry 1.2s
 
-q quit · 1-5/Tab views · ↑↓ scroll · p pause                       0.0.0.0:50051
+q quit · 1-8/Tab views · ↑↓ scroll · p pause                       0.0.0.0:50051
 ```
 
 > The dashboard builds on the core's `@experimental` `admissionTap` / `withAdmissionAnalytics` primitives (needs `throttlekit >= 1.1.0`) and is itself `@experimental` — it lives outside the 1.x SemVer freeze. (It replaces the former browser-based `throttlekit-lens` package, which is deprecated.)
@@ -50,21 +50,33 @@ throttlekit-server --config .throttlekit.yaml --tui
 
 It watches the **server's** decisions, so it works for Python / Go / any-language clients too — whatever drives the server shows up. The taps are **synchronous, exception-swallowing, and O(1)**, so the dashboard can never perturb your control path or change a decision; the gRPC decisions are byte-for-byte unchanged.
 
-**Keys:** `1`–`5` (or `Tab` / `Shift-Tab`) switch views · `q` (or `Ctrl-C`) quit · `↑` / `↓` scroll the denial feed · `PgUp` / `PgDn` page · `g` / `G` oldest / newest · `p` pause (freeze the feed).
+**Keys:** `1`–`8` (or `Tab` / `Shift-Tab`) switch views · `q` (or `Ctrl-C`) quit · `↑` / `↓` scroll the denial feed · `PgUp` / `PgDn` page · `g` / `G` oldest / newest · `p` pause (freeze the feed).
 
 A TUI inherently owns the terminal, so — unlike a loopback web page — it can't be on-by-default: it is **opt-in** (`--tui`) and needs an **interactive TTY**. Run without a TTY (a pipe, a container with no console, `systemd`) and the server prints a warning and serves normally **without** the dashboard. For **headless / production** monitoring, use OpenTelemetry → Grafana (the reference [`grafana/throttlekit-dashboard.json`](https://github.com/AmeyaBorkar/throttlekit/blob/main/grafana/throttlekit-dashboard.json) + the `denies_by_axis` counter).
 
 ## The views
 
-A persistent strip (store backend · fail-mode · policy count · window · clock, plus the window allow / deny totals and a deny sparkline) sits above **five tabbed views** — press `1`–`5` or `Tab`:
+A persistent strip (store backend · fail-mode · policy count · window · clock, plus the window allow / deny totals and a deny sparkline) sits above **eight tabbed views** — press `1`–`8` or `Tab`:
 
 - **Overview** — the **binding-axis hero** (for the first unified admitter, denials by lane `rate` / `concurrency` / `cost` / `policy` as live bars), **top denied keys** (Space-Saving top-K, an upper bound — never misses a true heavy hitter), **concurrency health**, and the scrollable **live denial feed** (each row: policy, key, binding lane, exact `remaining` / `retryAfter`).
 - **Latency** — per-policy admit-path latency: avg / p50 / p99 / max + sample count over a rolling ring. A policy with no samples this window says so.
 - **Fairness** — for a weighted-fair-escrow policy, each tenant's **guaranteed share vs used vs borrowed** against the shared budget (green = within its guarantee, yellow = borrowed idle surplus).
 - **Capacity** — a non-consuming **forecast** for each policy's hottest key: spendable now, when capacity next returns (`+1 in`), and when it's fully replenished (`full in`). Sync-store limiters only; an async store / admitter / idle policy reads `n/a` honestly.
 - **Guarantee** — concurrency **headroom to a known line** (observed, never a "proof holding" needle): each guard's inflight vs its **enforced** ceiling, how many guards are draining over their slice, self-fence status, and the self-fence feed.
+- **Cost Room** — for a `fairEscrow` (or `federatedFairEscrow`) policy, the **cost axis**: per-tenant burn-down of the shared budget, spend rate, and an ETA to exhaustion — *where the LLM tokens are going*.
+- **Replay** — deterministic **What-If Replay**: the server shadows the live arrival stream through a cold copy of a leaf-rate limiter, and on `r` replays a configured candidate to read the allow↔deny **flip ledger** (an honest empty / truncated state when there's nothing to show). See [Replay](Replay).
+- **Plan** — a whole-config **["terraform plan" for limits](Policy-Plans)**: with `--plan-candidate <config>`, press `P` to diff the candidate against the running config over the recorded shadow traffic — the per-policy allow↔deny ledger, before you ship.
 
 **Lighting up Fairness & Guarantee on the server:** add a `fairEscrow` policy block (a weighted-fair-escrow limiter served by `check`, the request key being the tenant) to feed **Fairness**; any policy with a `concurrency` block feeds **Guarantee** and the concurrency-health readout. Both also work when you mount the hub in your own app.
+
+## Read it remotely — the Monitor door
+
+ThrottleKit Lens is the *terminal* view; the **Monitor door** is the same operational state as a **read-only gRPC service** (`throttlekit.v1.Monitor`), so any language can read it remotely — no terminal, no scraping. It runs on the **same port** as the rate limiter and is **on by default** (`--monitor off` to disable):
+
+- **`GetSnapshot`** returns a typed, point-in-time snapshot — per-policy allow / deny / limit / latency + top keys + concurrency-guard health + the recent denial feed — plus a `raw_json` field carrying the full dashboard snapshot for depth.
+- **`Watch`** opens a **live, filtered denial stream** (optionally one `policy`), each event the "why, with numbers" of a rejection — **rate-capped and backpressured** server-side, so a slow reader drops events rather than growing server memory.
+
+The snapshot carries traffic keys (PII), so the door is **loopback-only by default**; set `--monitor-secret` (and pair it with TLS) to read it from another host. For metrics tooling, `--metrics-port <n>` serves Prometheus **`/metrics`** — aggregate, PII-free series (`throttlekit_allowed_total`, `throttlekit_denied_total`, the per-axis `throttlekit_denied_by_axis_total`, p50/p99 admit latency, guard health) — plus a `/healthz` probe; and the standard `grpc.health.v1.Health` service is always on. From Python, the new `MonitorBackend` / `AsyncMonitorBackend` read this door directly — see [Polyglot & Python](Polyglot-and-Python).
 
 ## Honest scope (the non-claims)
 

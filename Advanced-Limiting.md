@@ -45,7 +45,7 @@ try {
 }
 ```
 
-Introspect with `guard.limit`, `guard.inflight`, `guard.stats()`. Algorithms: `"gradient2"` (default) or `"aimd"`. See [`examples/adaptive-concurrency.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/adaptive-concurrency.ts).
+Introspect with `guard.limit`, `guard.inflight`, `guard.stats()`. Algorithms: `"gradient2"` (default) or `"aimd"`. See [`examples/adaptive-concurrency.ts`](https://github.com/AmeyaBorkar/throttlekit/blob/main/examples/adaptive-concurrency.ts). For a single ceiling shared across a fleet (so N nodes don't each infer the *whole* backend's capacity), use [`distributedAdaptiveConcurrency`](Distributed-Adaptive-Concurrency).
 
 ### Leaky-bucket scheduling
 
